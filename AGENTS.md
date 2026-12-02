@@ -6,6 +6,8 @@
 - Write all project artifacts in English: source code, comments, CLI messages, documentation, tests, and examples.
 - The project is named `crefy`. It is a new project; do not search the web for an existing product with this name.
 - Do not create GitHub Actions workflows unless the owner explicitly requests them.
+- Public-facing introductory copy should explain the visitor problem and benefit; keep implementation detail in the relevant documentation.
+- Keep private site files, reports, paths, and credentials out of the public repository.
 
 ## Purpose
 
@@ -15,7 +17,8 @@ Crefy is a fast, portable Rust CLI that analyzes the navigation graph of a gener
 
 - `src/main.rs` contains CLI parsing, HTML ingestion, graph construction, built-in checks, YAML configuration, Cypher queries, and reporting.
 - `tests/cli.rs` contains end-to-end CLI tests.
-- `README.md` documents behavior, configuration, commands, and known limitations.
+- `README.md` documents behavior, configuration, commands, and known limitations; `llms.txt` is the assistant-facing reference.
+- `docs/PROJECT_STATUS.md` records initial decisions, evidence, and outstanding work; revisit it when behavior or verification changes.
 - The current design uses petgraph for graph algorithms and Grafeo 0.6.3 as an in-memory database for Cypher queries. The query model is `(:Page {url, exists})-[:LINKS_TO]->(:Page)`; missing targets have `exists = false`. Rust 1.100 or newer is required.
 - This is an early implementation, not a finished release. Do not claim query compatibility, performance, portability across platforms, or successful tests without evidence for the current implementation.
 

@@ -28,6 +28,7 @@ As a site grows, those journeys become harder to check by hand. **crefy helps yo
 - [Install](#install)
 - [Your first check](#your-first-check)
 - [Configure your site](#configure-your-site)
+- [Use in CI/CD](#use-in-cicd)
 - [What crefy detects](#what-crefy-detects)
 - [Write your own checks](#write-your-own-checks)
 - [How it works and what it can see](#how-it-works-and-what-it-can-see)
@@ -43,6 +44,8 @@ A broken-link checker can tell you whether a destination exists, but that alone 
 crefy helps you look at those journeys as a whole. It shows where paths can go wrong, gives you an example route to investigate, and lets you check the destinations that matter to your site before you publish.
 
 ## Install
+
+A prebuilt macOS Apple Silicon binary is available from [GitHub Releases](https://github.com/cr0hn/crefy/releases). Other platforms can build from source.
 
 Install [Rust](https://www.rust-lang.org/tools/install) 1.100 or newer, including Cargo. Then install crefy from GitHub:
 
@@ -90,7 +93,29 @@ The report has a schema version, page and distinct internal-link counts, and a l
 | `1` | Analysis completed and found at least one issue. |
 | `2` | Input, configuration, command-line, or execution error. |
 
-Errors are written to stderr. In CI, a command such as `crefy dist --config crefy.yaml --output report.json` fails the step when it finds issues; retain `report.json` if your CI system needs it as an artifact. Build the site before running Crefy.
+Errors are written to stderr. Build the site before running crefy.
+
+## Use in CI/CD
+
+Run crefy after building your site and retain `report.json` as a pipeline artifact, even if the check reports issues. Use your CI system's equivalent of an always-run artifact step; no vendor-specific workflow is required. The report is written for exit codes `0` and `1`; an execution error (`2`) may not produce a report. Use a clean output path so a previous run cannot be mistaken for the current one.
+
+For example, this POSIX shell snippet distinguishes a clean result, findings and execution errors while preserving the original exit code:
+
+```sh
+if crefy dist --config crefy.yaml --output report.json; then
+  echo "No navigation issues found."
+else
+  status=$?
+  case "$status" in
+    1) echo "Navigation issues found; inspect report.json." >&2 ;;
+    2) echo "Crefy could not complete the analysis; inspect stderr." >&2 ;;
+    *) echo "Crefy exited unexpectedly with status $status." >&2 ;;
+  esac
+  exit "$status"
+fi
+```
+
+Configure the artifact upload separately so it still runs after a nonzero exit; failing immediately without an always-run upload can prevent the report from being retained.
 
 ## Configure your site
 
@@ -151,7 +176,7 @@ queries:
       RETURN p.url AS url
 ```
 
-This duplicates the built-in broken-link check and is intended as a minimal query example. Built-in flow and cycle analysis also uses petgraph. Grafeo supports Cypher through its own implementation; compatibility with every Cypher dialect and portability across all platforms have not been verified. See the [Grafeo Cypher documentation](https://docs.grafeo.dev/model-and-query/cypher/) for its supported syntax and limitations.
+This duplicates the built-in broken-link check and is intended as a minimal query example. Built-in flow and cycle checks are implemented in Rust using petgraph; configured custom checks are expressed in Cypher. Grafeo supports Cypher through its own implementation; compatibility with every Cypher dialect and portability across all platforms have not been verified. See the [Grafeo Cypher documentation](https://docs.grafeo.dev/model-and-query/cypher/) for its supported syntax and limitations.
 
 ## How it works and what it can see
 
@@ -160,6 +185,8 @@ Crefy is a Rust CLI that builds an in-memory navigation graph from generated HTM
 Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. It does not model server rewrites, redirects, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Deployments under a URL subpath and sites with custom URL mappings may need additional support.
 
 ## Development and contributions
+
+See [project status and design decisions](docs/PROJECT_STATUS.md) for known limitations, validation, and priorities.
 
 ```sh
 cargo fmt --check
