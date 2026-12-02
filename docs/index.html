@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Crefy analyzes the navigation graph of your built static site, locally. Find broken links, cycles, and paths that miss their destination.">
+  <meta name="description" content="Keep your visitors moving. Crefy finds broken journeys and missed destinations before you publish your static site.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#f6f5ee">
   <title>crefy — Find where your website leads</title>
@@ -60,10 +60,6 @@
     .workflow-layout { display:grid; grid-template-columns: .85fr 1.15fr; gap:10%; align-items:start; }
     .workflow h2 { max-width:10ch; }
     .workflow-copy { color:var(--muted); margin-top:22px; max-width:34ch; }
-    .terminal { margin:6px 0 0; background:#1b2921; color:#ecf0e5; border-radius:5px; overflow:hidden; box-shadow:0 18px 40px rgba(22,58,41,.12); }
-    .terminal-top { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #405249; padding:14px 22px; color:#c0cec1; font-size:.75rem; }
-    .terminal pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; padding:27px 24px 32px; font: .85rem/1.8 ui-monospace,SFMono-Regular,Consolas,monospace; }
-    .dim { color:#bbcbb9; } .prompt { color:var(--lime); } .error { color:#ffc0a5; }
     .steps { display:grid; grid-template-columns:1fr 1fr 1fr; gap:32px; margin-top:70px; }
     .step { border-top:2px solid #446450; padding-top:20px; }
     .step h3 { font-size:1.15rem; line-height:1.2; margin-bottom:11px; }
@@ -94,20 +90,20 @@
 <body>
   <header>
     <nav class="wrap" aria-label="Main navigation">
-      <a class="brand" href="#top" aria-label="crefy home"><svg class="mark" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 7h8l6 7h5M5 21h8l6-7" stroke="#294f3b" stroke-width="2.5"/><circle cx="5" cy="7" r="3" fill="#294f3b"/><circle cx="5" cy="21" r="3" fill="#294f3b"/><circle cx="23" cy="14" r="3" fill="#294f3b"/></svg>crefy</a>
-      <div class="navlinks"><a href="#how-it-works">How it works</a><a href="#queries">Cypher</a><a class="github" href="https://github.com/cr0hn/crefy">View on GitHub</a></div>
+      <a class="brand" href="#top" aria-label="crefy home"><img class="mark" src="favicon.svg" alt="">crefy</a>
+      <div class="navlinks"><a href="#how-it-works">How it works</a><a href="#benefits">Why crefy</a><a class="github" href="https://github.com/cr0hn/crefy">View on GitHub</a></div>
     </nav>
   </header>
   <main id="top">
     <div class="wrap hero">
       <div class="hero-copy">
         <h1>Find where your website <span>leads.</span></h1>
-        <p>Every link creates a path. Crefy maps the navigation in your built static site and shows you where those paths break, loop, or miss their destination.</p>
+        <p>Help visitors get where they need to go. Crefy finds broken journeys, frustrating loops, and routes that miss their destination before you publish.</p>
         <div class="actions"><a class="button" href="https://github.com/cr0hn/crefy#install">Get started</a><a class="text-link" href="#how-it-works">See how it works</a></div>
-        <small class="hero-note">Open source · Built in Rust · Runs locally</small>
+        <small class="hero-note">Open source · Made for growing websites</small>
       </div>
-      <div class="graph" aria-label="Illustration of a site graph with a broken link">
-        <div class="graph-top"><span class="graph-label"><span class="dot"></span> Navigation graph</span><span>Example site</span></div>
+      <div class="graph" aria-label="Example visitor journeys, including a missing destination">
+        <div class="graph-top"><span class="graph-label"><span class="dot"></span> Visitor journeys</span><span>Example site</span></div>
         <svg viewBox="0 0 520 390" role="img" aria-labelledby="graph-title"><title id="graph-title">A home page links to two courses; one course links to a missing page</title>
           <path d="M113 195 C165 195 170 100 236 100 M113 195 C165 195 170 278 236 278 M305 100 C350 100 359 185 405 185 M305 278 C350 278 359 185 405 185" fill="none" stroke="#8a9e8d" stroke-width="2.5"/>
           <path d="M305 278 C345 278 363 317 405 317" fill="none" stroke="#bc593c" stroke-width="2.5" stroke-dasharray="5 6"/>
@@ -117,36 +113,25 @@
           <rect x="395" y="160" width="112" height="50" rx="5" fill="#294f3b"/><text x="451" y="190" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="13" font-weight="700" fill="#fff">/purchase/</text>
           <rect x="395" y="292" width="112" height="50" rx="5" fill="#fdf6ed" stroke="#bc593c" stroke-dasharray="4 3"/><text x="451" y="322" text-anchor="middle" font-family="DM Sans,sans-serif" font-size="13" font-weight="700" fill="#9d381e">/missing/</text>
         </svg>
-        <div class="graph-foot"><span>Built from your local HTML</span><span class="legend"><span class="issue-dot"></span> Missing page</span></div>
+        <div class="graph-foot"><span>A clearer view of your site</span><span class="legend"><span class="issue-dot"></span> Missing page</span></div>
       </div>
     </div>
-    <div class="band"><div class="wrap"><strong>Your site is a graph. Now you can inspect it.</strong><span>Local HTML → in-memory graph → actionable report</span></div></div>
+    <div class="band"><div class="wrap"><strong>A clearer route from discovery to destination.</strong><span>Spot problems before your visitors do</span></div></div>
     <section class="content wrap" id="how-it-works">
-      <div class="intro"><h2>More clarity for complex sites.</h2><p>As courses, articles, and landing pages connect, the paths between them become harder to reason about. Crefy turns those connections into a graph you can inspect before publishing.</p></div>
+      <div class="intro"><h2>More clarity for complex sites.</h2><p>As courses, articles, and landing pages grow, it becomes harder to see where visitors might get lost. Crefy helps you spot those problems before they reach your audience.</p></div>
       <div class="checks">
-        <div class="check"><h3>Find broken destinations</h3><p>See which page contains an internal link to a page missing from the generated site.</p></div>
-        <div class="check"><h3>Spot cycles in navigation</h3><p>Identify groups of pages that link back to each other. A cycle can have an exit; Crefy reports the connection so you can decide what it means.</p></div>
-        <div class="check"><h3>Check paths to a goal</h3><p>Define source pages and desired sinks in YAML. Find routes that reach a dead end or can loop before reaching a sink, with an example path.</p></div>
+        <div class="check"><h3>Find broken destinations</h3><p>Find the page that sends visitors to a missing destination, so you can fix it before they hit a dead end.</p></div>
+        <div class="check"><h3>Catch frustrating loops</h3><p>See when pages lead back to each other, and decide whether the journey is helpful or needs a clearer way forward.</p></div>
+        <div class="check"><h3>Check paths to a goal</h3><p>Choose the pages visitors start from and the destination you want them to reach. Crefy highlights routes that can get stuck along the way.</p></div>
       </div>
     </section>
     <section class="content workflow" id="workflow"><div class="wrap">
-      <div class="workflow-layout"><div><h2>From build to insight.</h2><p class="workflow-copy">Run Crefy on the HTML your generator produces. It reads files on disk and builds the graph in memory.</p></div>
-      <div class="terminal" aria-label="Example terminal output"><div class="terminal-top"><span>Terminal</span><span>Example output</span></div><pre><span class="prompt">$</span> crefy dist --human
-
-<span class="dim">3 pages, 2 links, 1 issues</span>
-
-<span class="error">[broken_link]</span> /courses/b/ links to
-missing page /missing/</pre></div></div>
-      <div class="steps"><div class="step"><h3>Build your site</h3><p>Generate your HTML with Hugo, Astro, or another static site generator.</p></div><div class="step"><h3>Run crefy</h3><p>Point the CLI at your output directory, such as <code>public/</code> or <code>dist/</code>.</p></div><div class="step"><h3>Review the paths</h3><p>Read the report yourself or use the default structured JSON in your pipeline or with an LLM.</p></div></div>
+      <div class="workflow-layout"><div><h2>Fewer dead ends. Better journeys.</h2><p class="workflow-copy">Give every page a clearer purpose, and help visitors take the next step with confidence.</p></div>
+      <div class="code-panel"><p>AN EXAMPLE</p><h3>A visitor finds the right course.</h3><p style="margin:18px 0 0; font-size:1rem; line-height:1.55; font-weight:400; color:#514c3f">They finish a lesson and follow a recommendation. Crefy helps you spot if that next step leads nowhere or sends them around in circles.</p></div></div>
+      <div class="steps"><div class="step"><h3>Find the problem</h3><p>See where a journey breaks or starts to loop.</p></div><div class="step"><h3>Understand the impact</h3><p>Follow an example path to see where visitors can lose their way.</p></div><div class="step"><h3>Make the next step clear</h3><p>Fix the route before it gets in the way of your audience.</p></div></div>
     </div></section>
-    <section class="content wrap detail" id="queries"><div><h2>Ask your own questions.</h2><p>Go beyond the built-in checks. Write read-only Cypher queries against an embedded Grafeo graph, alongside your flow rules in YAML.</p><a href="https://github.com/cr0hn/crefy#write-cypher-checks">Explore custom checks</a></div><div class="code-panel"><p>crefy.yaml</p><pre>queries:
-  - name: missing-pages
-    message: A referenced page is missing.
-    cypher: |
-      MATCH (p:Page)
-      WHERE p.exists = false
-      RETURN p.url AS url</pre></div></section>
-    <section class="limit"><div class="wrap"><h2>Know what is covered.</h2><p>Crefy analyzes generated HTML and its internal page links. It does not execute JavaScript, check fragment targets, or model redirects and server rewrites. Absolute same-origin links require a configured <code>base_url</code>. See the README for the full scope and limitations.</p></div></section>
+    <section class="content wrap detail" id="benefits"><div><h2>Make the next step clear.</h2><p>Whether you run a learning platform, a knowledge base, or a growing collection of pages, crefy helps you find the journeys that need attention.</p><a href="https://github.com/cr0hn/crefy#your-first-check">Get started with crefy</a></div><div class="code-panel"><p>AN EXAMPLE JOURNEY</p><h3>From course to course, then to the right destination.</h3><p style="margin:18px 0 0; font-size:1rem; line-height:1.55; font-weight:400; color:#514c3f">When a path leads to a missing page or loops before reaching its goal, crefy points it out so you can make the journey clearer.</p></div></section>
+    <section class="limit"><div class="wrap"><h2>Know what is covered.</h2><p>Crefy checks your published-ready pages. Some journeys added after a page loads may fall outside its view. See the documentation for the full scope and limitations.</p></div></section>
   </main>
   <footer><div class="wrap"><div class="footer-top"><h2>Make every path easier to understand.</h2><a class="button" href="https://github.com/cr0hn/crefy">Explore crefy on GitHub</a></div><div class="footer-bottom"><span>crefy · Open source under the MIT license</span><span><a href="https://github.com/cr0hn/crefy#readme">Documentation</a> &nbsp; / &nbsp; <a href="https://github.com/cr0hn/crefy/issues">Issues</a></span></div></div></footer>
 </body>

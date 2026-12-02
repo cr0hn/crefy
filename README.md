@@ -1,27 +1,50 @@
+<div align="center">
+  <img src="assets/crefy-logo.svg" width="120" height="120" alt="crefy logo">
+
 # crefy
 
-[Project overview](docs/index.html) · [LLM reference](llms.txt) · [Quick start](#quick-start) · [Configuration](#configure-flows-and-custom-checks)
+**Make sure every journey through your site has somewhere to go.**
 
-<img src="assets/crefy-logo.svg" width="96" height="96" alt="crefy logo">
+[![GitHub repository](https://img.shields.io/badge/GitHub-cr0hn%2Fcrefy-24292f?logo=github&logoColor=white)](https://github.com/cr0hn/crefy)
+[![License: MIT](https://img.shields.io/badge/License-MIT-7c3aed.svg)](LICENSE)
+[![Rust 1.100+](https://img.shields.io/badge/Rust-1.100%2B-de5e3a?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 
-Crefy analyzes the navigation graph of a **built static website**. Use it to find links to missing pages, identify groups of pages that form navigation cycles, and check whether navigation paths from selected pages lead to a desired destination. Add project-specific checks as Cypher queries over the graph.
+[Get started](#install) · [Configure flows](#configure-your-site) · [Write a check](#write-your-own-checks) · [Landing page source](docs/index.html)
 
-Crefy is a Rust command-line application. It reads a local build directory such as `public/` or `dist/`; it does not crawl a live website or send network requests during analysis. Its graph and query database live in memory; no database server is required. JSON output and meaningful exit codes make it suitable for automated checks and LLM-assisted review.
+**For AI assistants: [read the llms.txt reference](llms.txt)**
+</div>
 
-> Crefy is an early implementation. The existing integration tests pass locally, but performance and portability across platforms have not yet been verified.
+---
+
+A course recommendation leads back to itself. A link points to a page that no longer exists. A reader follows an interesting path and never reaches the page you hoped they would find.
+
+As a site grows, those journeys become harder to check by hand. **crefy helps you find the gaps before your readers do.** Give it your built site and the destinations that matter; it will reveal broken links, cycles, and paths that can miss their destination. You can add your own checks as your site grows.
+
+> **Early project:** behavior and interfaces may evolve. Performance and cross-platform portability have not yet been verified.
+
+## Contents
+
+- [Install](#install)
+- [Your first check](#your-first-check)
+- [Configure your site](#configure-your-site)
+- [What crefy detects](#what-crefy-detects)
+- [Write your own checks](#write-your-own-checks)
+- [How it works and what it can see](#how-it-works-and-what-it-can-see)
+- [Development and contributions](#development-and-contributions)
+- [License](#license)
 
 ## Install
 
-Install [Rust](https://www.rust-lang.org/tools/install) 1.100 or newer, including Cargo, and then run from the project directory:
+Install [Rust](https://www.rust-lang.org/tools/install) 1.100 or newer, including Cargo. Then install crefy from GitHub:
 
 ```sh
-cargo install --path . --locked
+cargo install --git https://github.com/cr0hn/crefy --locked
 crefy --version
 ```
 
-This builds and installs the binary into Cargo's binary directory. Ensure that directory is on your `PATH`. Alternatively, use `cargo run -- <arguments>` from the repository.
+To build from a local checkout instead, run `cargo install --path . --locked` in the project directory. Cargo installs the binary into its binary directory; ensure that directory is on your `PATH`. You can also run `cargo run -- <arguments>` from the checkout.
 
-## Quick start
+## Your first check
 
 Build your site first, then point Crefy at the directory containing the generated HTML. For example:
 
@@ -60,7 +83,7 @@ The report has a schema version, page and distinct internal-link counts, and a l
 
 Errors are written to stderr. In CI, a command such as `crefy dist --config crefy.yaml --output report.json` fails the step when it finds issues; retain `report.json` if your CI system needs it as an artifact. Build the site before running Crefy.
 
-## Configure flows and custom checks
+## Configure your site
 
 Pass a YAML file with `--config` (or `-c`). Configuration is optional; without it Crefy checks broken links and cycles.
 
@@ -90,13 +113,13 @@ Flow patterns match normalized page paths exactly, or by prefix if they end in `
 
 Flow checks treat matching sinks as absorbing destinations: a path is considered complete when it first reaches a sink. For each source, Crefy reports a `flow_dead_end` when an internal path reaches a non-sink page with no internal outgoing links, and a `flow_cycle` when a cycle can be reached before a sink. These issues include an example path; cycle details also include a closed cycle. Such issues can occur even when an alternative path reaches a sink. An `unreachable_sink` issue additionally identifies a source with no path to any matching sink. Only existing internal page links are included in these checks; external links and broken links are excluded, with broken links reported separately.
 
-## Understand the built-in checks
+## What crefy detects
 
 - **Broken links:** an internal page link points to a normalized path with no corresponding generated HTML page. The issue includes the source and missing target. Repeated links between the same source and target are deduplicated.
 - **Navigation cycles:** a group of mutually reachable pages, or a page linking to itself. An issue describes the group, not every possible cycle within it. A cycle can have exits and does not by itself mean that visitors are trapped.
 - **Flow problems:** a configured source cannot reach a sink (`unreachable_sink`), or it can follow an internal path to a non-sink dead end (`flow_dead_end`) or a cycle before reaching a sink (`flow_cycle`). Flow issues include the flow name and, for dead ends and cycles, a witness path.
 
-## Write Cypher checks
+## Write your own checks
 
 Crefy uses Grafeo 0.6.3, an embedded in-memory graph database, to execute custom Cypher queries. Custom queries must be read-only; Crefy rejects statements Grafeo identifies as modifying the graph. Each returned row produces a `custom_query` issue containing the configured query name and message, together with the returned column values. A query returning no rows produces no issues. Write checks that return only the cases you want to flag.
 
@@ -121,7 +144,9 @@ queries:
 
 This duplicates the built-in broken-link check and is intended as a minimal query example. Built-in flow and cycle analysis also uses petgraph. Grafeo supports Cypher through its own implementation; compatibility with every Cypher dialect and portability across all platforms have not been verified. See the [Grafeo Cypher documentation](https://docs.grafeo.dev/model-and-query/cypher/) for its supported syntax and limitations.
 
-## Scope and limitations
+## How it works and what it can see
+
+Crefy is a Rust CLI that builds an in-memory navigation graph from generated HTML. It runs locally without crawling or network requests during analysis, and it needs no database server.
 
 Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. It does not model server rewrites, redirects, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Deployments under a URL subpath and sites with custom URL mappings may need additional support.
 

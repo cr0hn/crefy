@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28"><rect width="28" height="28" rx="5" fill="#f6f5ee"/><path d="M5 7h8l6 7h5M5 21h8l6-7" fill="none" stroke="#294f3b" stroke-width="2.5"/><g fill="#294f3b"><circle cx="5" cy="7" r="3"/><circle cx="5" cy="21" r="3"/><circle cx="23" cy="14" r="3"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-labelledby="title desc">
+  <title id="title">crefy</title>
+  <desc id="desc">A branching path forming an open C.</desc>
+  <rect x="4" y="4" width="184" height="184" rx="34" fill="#111"/>
+  <g fill="none" stroke="#fff" stroke-width="9" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M127 49H82L49 82v28l33 33h45"/>
+    <path d="M49 96h48l28-28"/>
+  </g>
+  <g fill="#fff">
+    <rect x="122" y="43" width="12" height="12"/>
+    <rect x="119" y="62" width="12" height="12"/>
+    <rect x="122" y="137" width="12" height="12"/>
+  </g>
+</svg>
