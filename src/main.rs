@@ -1,0 +1,563 @@
+use anyhow::{bail, Context, Result};
+use clap::Parser;
+use grafeo::{GrafeoDB, Identity, Role, Value};
+use petgraph::{
+    algo::kosaraju_scc,
+    graph::{DiGraph, NodeIndex},
+    visit::EdgeRef,
+    Direction,
+};
+use scraper::{Html, Selector};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    fs,
+    path::{Path, PathBuf},
+};
+use url::Url;
+use walkdir::WalkDir;
+
+#[derive(Parser)]
+#[command(version, about = "Inspect the navigation graph of a built static site")]
+struct Args {
+    /// Directory containing the generated site
+    site: PathBuf,
+    /// Optional YAML configuration
+    #[arg(short, long)]
+    config: Option<PathBuf>,
+    /// Render a human-readable report instead of JSON
+    #[arg(long)]
+    human: bool,
+    /// Write the report to this file instead of stdout
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Config {
+    /// Public site origin, used to identify same-origin absolute links.
+    base_url: Option<String>,
+    flows: Vec<Flow>,
+    queries: Vec<Query>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Flow {
+    name: String,
+    sources: Vec<String>,
+    sinks: Vec<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Query {
+    name: String,
+    cypher: String,
+    message: String,
+}
+#[derive(Serialize)]
+struct Issue {
+    code: String,
+    message: String,
+    pages: Vec<String>,
+    details: serde_json::Value,
+}
+#[derive(Serialize)]
+struct Report {
+    schema_version: u32,
+    pages: usize,
+    links: usize,
+    issues: Vec<Issue>,
+}
+
+fn page_urls(root: &Path, path: &Path) -> Result<(String, String)> {
+    let relative = path.strip_prefix(root)?;
+    let mut url = Url::parse("https://crefy.invalid/")?;
+    {
+        let mut segments = url
+            .path_segments_mut()
+            .map_err(|_| anyhow::anyhow!("invalid base URL"))?;
+        segments.clear();
+        for component in relative.components() {
+            let name = component
+                .as_os_str()
+                .to_str()
+                .context("page path is not UTF-8")?;
+            segments.push(name);
+        }
+    }
+    let file_url = url.path().to_string();
+    Ok((normalize_path(&file_url), file_url))
+}
+fn normalize_path(path: &str) -> String {
+    let mut p = path.to_string();
+    if p.to_ascii_lowercase().ends_with("/index.html") {
+        p.truncate(p.len() - 10);
+    } else if p.to_ascii_lowercase().ends_with(".html") {
+        p.truncate(p.len() - 5);
+    }
+    if !p.starts_with('/') {
+        p.insert(0, '/');
+    }
+    if !p.ends_with('/') {
+        p.push('/');
+    }
+    p
+}
+fn is_page_path(path: &str) -> bool {
+    let last = path.rsplit('/').next().unwrap_or("");
+    !last.contains('.') || last.to_ascii_lowercase().ends_with(".html")
+}
+fn matches_pattern(url: &str, pattern: &str) -> bool {
+    match pattern.strip_suffix('*') {
+        Some(prefix) => url.starts_with(prefix),
+        None => url == pattern,
+    }
+}
+
+fn issue(code: &str, message: String, pages: Vec<String>, details: serde_json::Value) -> Issue {
+    Issue {
+        code: code.into(),
+        message,
+        pages,
+        details,
+    }
+}
+
+// For each node that can reach a seed without passing through a sink, store
+// the next node on a shortest path to one of the seeds. A seed points to itself.
+fn reverse_paths(
+    graph: &DiGraph<String, ()>,
+    sinks: &BTreeSet<NodeIndex>,
+    seeds: impl IntoIterator<Item = NodeIndex>,
+) -> Vec<Option<NodeIndex>> {
+    let mut next = vec![None; graph.node_count()];
+    let mut queue = VecDeque::new();
+    for seed in seeds {
+        next[seed.index()] = Some(seed);
+        queue.push_back(seed);
+    }
+    while let Some(node) = queue.pop_front() {
+        for previous in graph.neighbors_directed(node, Direction::Incoming) {
+            if !sinks.contains(&previous) && next[previous.index()].is_none() {
+                next[previous.index()] = Some(node);
+                queue.push_back(previous);
+            }
+        }
+    }
+    next
+}
+
+fn witness_path(next: &[Option<NodeIndex>], source: NodeIndex) -> Vec<NodeIndex> {
+    let mut path = vec![source];
+    let mut node = source;
+    while let Some(successor) = next[node.index()] {
+        if successor == node {
+            break;
+        }
+        path.push(successor);
+        node = successor;
+    }
+    path
+}
+
+fn cycle_path(
+    graph: &DiGraph<String, ()>,
+    start: NodeIndex,
+    component: &BTreeSet<NodeIndex>,
+) -> Vec<NodeIndex> {
+    let mut parent = vec![None; graph.node_count()];
+    let mut queue = VecDeque::from([start]);
+    parent[start.index()] = Some(start);
+    while let Some(node) = queue.pop_front() {
+        for neighbor in graph.neighbors_directed(node, Direction::Outgoing) {
+            if !component.contains(&neighbor) {
+                continue;
+            }
+            if neighbor == start {
+                let mut path = vec![node];
+                let mut cursor = node;
+                while cursor != start {
+                    cursor = parent[cursor.index()].expect("visited cycle node has a parent");
+                    path.push(cursor);
+                }
+                path.reverse();
+                path.push(start);
+                return path;
+            }
+            if parent[neighbor.index()].is_none() {
+                parent[neighbor.index()] = Some(node);
+                queue.push_back(neighbor);
+            }
+        }
+    }
+    unreachable!("strongly connected cycle has a return path")
+}
+
+fn value_to_json(value: &Value) -> Result<serde_json::Value> {
+    Ok(match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(v) => (*v).into(),
+        Value::Int64(v) => (*v).into(),
+        Value::Float64(v) => serde_json::json!(v),
+        Value::String(v) => v.as_str().into(),
+        Value::List(items) => {
+            serde_json::Value::Array(items.iter().map(value_to_json).collect::<Result<_>>()?)
+        }
+        Value::Map(map) => serde_json::Value::Object(
+            map.iter()
+                .map(|(k, v)| Ok((k.to_string(), value_to_json(v)?)))
+                .collect::<Result<_>>()?,
+        ),
+        Value::Path { nodes, edges } => serde_json::json!({
+            "nodes": nodes.iter().map(value_to_json).collect::<Result<Vec<_>>>()?,
+            "edges": edges.iter().map(value_to_json).collect::<Result<Vec<_>>>()?
+        }),
+        other => serde_json::to_value(other)?,
+    })
+}
+fn run(args: &Args) -> Result<Report> {
+    let root = fs::canonicalize(&args.site).context("cannot open site directory")?;
+    if !root.is_dir() {
+        bail!("site path is not a directory");
+    }
+    let config: Config = match &args.config {
+        Some(path) => {
+            serde_yaml::from_str(&fs::read_to_string(path).context("cannot read config")?)
+                .context("invalid YAML configuration")?
+        }
+        None => Config::default(),
+    };
+    let origin = Url::parse(
+        config
+            .base_url
+            .as_deref()
+            .unwrap_or("https://crefy.invalid/"),
+    )?;
+    if !matches!(origin.scheme(), "http" | "https") || origin.host_str().is_none() {
+        bail!("base_url must be an HTTP(S) URL");
+    }
+    let mut files = BTreeMap::new();
+    for entry in WalkDir::new(&root).follow_links(false) {
+        let entry = entry?;
+        if entry.file_type().is_file()
+            && entry
+                .path()
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("html"))
+        {
+            let (url, file_url) = page_urls(&root, entry.path())?;
+            if files
+                .insert(url.clone(), (entry.path().to_path_buf(), file_url))
+                .is_some()
+            {
+                bail!("multiple HTML files map to {url}");
+            }
+        }
+    }
+    if files.is_empty() {
+        bail!("no HTML files found in {}", root.display());
+    }
+    let mut graph = DiGraph::<String, ()>::new();
+    let nodes: BTreeMap<String, NodeIndex> = files
+        .keys()
+        .map(|url| (url.clone(), graph.add_node(url.clone())))
+        .collect();
+    let selector = Selector::parse("a[href], area[href]")
+        .map_err(|e| anyhow::anyhow!("invalid selector: {e}"))?;
+    let mut edges = BTreeSet::new();
+    let mut missing = BTreeSet::new();
+    for (source, (file, file_url)) in &files {
+        let html = fs::read_to_string(file)
+            .with_context(|| format!("cannot read {} as UTF-8", file.display()))?;
+        let document = Html::parse_document(&html);
+        let page_base = origin.join(file_url)?;
+        let base_selector =
+            Selector::parse("base[href]").map_err(|e| anyhow::anyhow!("invalid selector: {e}"))?;
+        let page_base = document
+            .select(&base_selector)
+            .next()
+            .and_then(|el| el.value().attr("href"))
+            .and_then(|href| page_base.join(href).ok())
+            .unwrap_or(page_base);
+        for el in document.select(&selector) {
+            let href = el.value().attr("href").unwrap_or("").trim();
+            if href.is_empty() || href.starts_with('#') {
+                continue;
+            }
+            let Ok(target) = page_base.join(href) else {
+                continue;
+            };
+            if target.origin() != origin.origin() || !is_page_path(target.path()) {
+                continue;
+            }
+            let target = normalize_path(target.path());
+            if nodes.contains_key(&target) {
+                edges.insert((source.clone(), target));
+            } else {
+                missing.insert((source.clone(), target));
+            }
+        }
+    }
+    for (source, target) in &edges {
+        graph.add_edge(nodes[source], nodes[target], ());
+    }
+    let mut issues = Vec::new();
+    for (source, target) in &missing {
+        issues.push(issue(
+            "broken_link",
+            format!("{source} links to missing page {target}"),
+            vec![source.clone(), target.clone()],
+            serde_json::json!({"source": source, "target": target}),
+        ));
+    }
+    for component in kosaraju_scc(&graph) {
+        let self_loop =
+            component.len() == 1 && graph.find_edge(component[0], component[0]).is_some();
+        if component.len() > 1 || self_loop {
+            let mut pages: Vec<_> = component.iter().map(|n| graph[*n].clone()).collect();
+            pages.sort();
+            issues.push(issue("navigation_cycle", format!("Pages are mutually reachable: {}", pages.join(", ")), pages, serde_json::json!({"meaning": "A cycle exists; it does not necessarily trap visitors."})));
+        }
+    }
+    for flow in &config.flows {
+        if flow.sources.is_empty() || flow.sinks.is_empty() {
+            bail!("flow {} must define sources and sinks", flow.name);
+        }
+        let matches = |url: &str, patterns: &[String]| {
+            patterns.iter().any(|pattern| matches_pattern(url, pattern))
+        };
+        let sinks: Vec<_> = nodes
+            .iter()
+            .filter(|(u, _)| matches(u, &flow.sinks))
+            .map(|(_, n)| *n)
+            .collect();
+        let sources: Vec<_> = nodes
+            .iter()
+            .filter(|(u, _)| matches(u, &flow.sources))
+            .collect();
+        if sources.is_empty() {
+            bail!("flow {} matches no source pages", flow.name);
+        }
+        if sinks.is_empty() {
+            bail!("flow {} matches no sink pages", flow.name);
+        }
+        let sink_set: BTreeSet<_> = sinks.iter().copied().collect();
+        let mut without_sinks = DiGraph::<NodeIndex, ()>::new();
+        let mut mapped = BTreeMap::new();
+        for node in graph.node_indices().filter(|n| !sink_set.contains(n)) {
+            mapped.insert(node, without_sinks.add_node(node));
+        }
+        for edge in graph.edge_references() {
+            if let (Some(source), Some(target)) =
+                (mapped.get(&edge.source()), mapped.get(&edge.target()))
+            {
+                without_sinks.add_edge(*source, *target, ());
+            }
+        }
+        let mut cycle_components = Vec::new();
+        let mut component_for = vec![None; graph.node_count()];
+        for component in kosaraju_scc(&without_sinks) {
+            if component.len() > 1
+                || without_sinks
+                    .find_edge(component[0], component[0])
+                    .is_some()
+            {
+                let members: BTreeSet<_> = component.iter().map(|n| without_sinks[*n]).collect();
+                let id = cycle_components.len();
+                for node in &members {
+                    component_for[node.index()] = Some(id);
+                }
+                cycle_components.push(members);
+            }
+        }
+        let cycle_seeds = graph
+            .node_indices()
+            .filter(|n| component_for[n.index()].is_some());
+        let dead_seeds = graph.node_indices().filter(|n| {
+            !sink_set.contains(n)
+                && graph
+                    .neighbors_directed(*n, Direction::Outgoing)
+                    .next()
+                    .is_none()
+        });
+        let to_cycle = reverse_paths(&graph, &sink_set, cycle_seeds);
+        let to_dead_end = reverse_paths(&graph, &sink_set, dead_seeds);
+        let mut reachable: BTreeSet<_> = sinks.iter().map(|n| n.index()).collect();
+        let mut queue: VecDeque<_> = sinks.into_iter().collect();
+        while let Some(node) = queue.pop_front() {
+            for edge in graph.edges_directed(node, Direction::Incoming) {
+                let prev = edge.source();
+                if reachable.insert(prev.index()) {
+                    queue.push_back(prev);
+                }
+            }
+        }
+        for (url, node) in sources {
+            if !reachable.contains(&node.index()) {
+                issues.push(issue(
+                    "unreachable_sink",
+                    format!("Flow {}: {url} cannot reach any configured sink", flow.name),
+                    vec![url.clone()],
+                    serde_json::json!({"flow": flow.name, "sinks": flow.sinks}),
+                ));
+            }
+            if to_dead_end[node.index()].is_some() {
+                let path: Vec<_> = witness_path(&to_dead_end, *node)
+                    .iter()
+                    .map(|n| graph[*n].clone())
+                    .collect();
+                issues.push(issue(
+                    "flow_dead_end",
+                    format!(
+                        "Flow {}: {url} can reach a dead end without reaching a sink",
+                        flow.name
+                    ),
+                    path.clone(),
+                    serde_json::json!({"flow": flow.name, "path": path}),
+                ));
+            }
+            if to_cycle[node.index()].is_some() {
+                let route = witness_path(&to_cycle, *node);
+                let entry = *route.last().expect("witness includes source");
+                let component = component_for[entry.index()].expect("witness ends at a cycle");
+                let cycle: Vec<_> = cycle_path(&graph, entry, &cycle_components[component])
+                    .iter()
+                    .map(|n| graph[*n].clone())
+                    .collect();
+                let path: Vec<_> = route.iter().map(|n| graph[*n].clone()).collect();
+                issues.push(issue(
+                    "flow_cycle",
+                    format!("Flow {}: {url} can loop without reaching a sink", flow.name),
+                    path.clone(),
+                    serde_json::json!({"flow": flow.name, "path": path, "cycle": cycle}),
+                ));
+            }
+        }
+    }
+    let db = GrafeoDB::new_in_memory();
+    let mut db_nodes = BTreeMap::new();
+    for url in nodes.keys().chain(missing.iter().map(|(_, target)| target)) {
+        if !db_nodes.contains_key(url) {
+            let id = db.create_node_with_props(
+                &["Page"],
+                [
+                    ("url", Value::from(url.as_str())),
+                    ("exists", Value::from(nodes.contains_key(url))),
+                ],
+            )?;
+            db_nodes.insert(url.clone(), id);
+        }
+    }
+    for (source, target) in edges.iter().chain(missing.iter()) {
+        db.create_edge(db_nodes[source], db_nodes[target], "LINKS_TO")?;
+    }
+    let session = db.session_with_identity(
+        Identity::new("crefy-query", [Role::ReadOnly]).with_external_access(false),
+    );
+    for query in &config.queries {
+        if session
+            .statement_writes(&query.cypher, "cypher")
+            .with_context(|| format!("invalid Cypher in query {}", query.name))?
+        {
+            bail!("query {} must be read-only", query.name);
+        }
+        let result = session
+            .execute_language(&query.cypher, "cypher", None)
+            .with_context(|| format!("failed Cypher query {}", query.name))?;
+        if result.columns.is_empty() {
+            bail!("query {} must return columns", query.name);
+        }
+        if result.columns.iter().collect::<BTreeSet<_>>().len() != result.columns.len() {
+            bail!(
+                "query {} returns duplicate column names; use unique aliases",
+                query.name
+            );
+        }
+        for row in result.rows() {
+            let mut values = serde_json::Map::new();
+            for (name, value) in result.columns.iter().zip(row) {
+                values.insert(name.clone(), value_to_json(value)?);
+            }
+            issues.push(issue(
+                "custom_query",
+                query.message.clone(),
+                vec![],
+                serde_json::json!({"query": query.name, "row": values}),
+            ));
+        }
+    }
+    issues.sort_by(|a, b| (&a.code, &a.pages, &a.message).cmp(&(&b.code, &b.pages, &b.message)));
+    Ok(Report {
+        schema_version: 1,
+        pages: nodes.len(),
+        links: edges.len(),
+        issues,
+    })
+}
+fn main() {
+    let args = Args::parse();
+    match run(&args).and_then(|report| {
+        let output = if args.human {
+            let mut out = format!(
+                "{} pages, {} links, {} issues\n",
+                report.pages,
+                report.links,
+                report.issues.len()
+            );
+            for i in &report.issues {
+                out.push_str(&format!("\n[{}] {}\n", i.code, i.message));
+                if !i.details.is_null() {
+                    out.push_str(&format!("  {}\n", i.details));
+                }
+            }
+            out
+        } else {
+            format!("{}\n", serde_json::to_string_pretty(&report)?)
+        };
+        if let Some(path) = &args.output {
+            fs::write(path, output)?;
+        } else {
+            print!("{output}");
+        }
+        Ok(!report.issues.is_empty())
+    }) {
+        Ok(false) => {}
+        Ok(true) => std::process::exit(1),
+        Err(e) => {
+            eprintln!("crefy: {e:#}");
+            std::process::exit(2);
+        }
+    }
+}
+
+#[cfg(kani)]
+mod verification {
+    use super::matches_pattern;
+
+    // Cover exact matches, prefix wildcards, a non-matching prefix, and the
+    // wildcard for all paths over three representative URLs.
+    #[kani::proof]
+    #[kani::unwind(24)]
+    fn flow_patterns_match_expected_paths() {
+        let path_index: u8 = kani::any();
+        let pattern_index: u8 = kani::any();
+        kani::assume(path_index < 3);
+        kani::assume(pattern_index < 4);
+        let path = match path_index {
+            0 => "/",
+            1 => "/courses/",
+            _ => "/courses/one/",
+        };
+        let pattern = match pattern_index {
+            0 => "/",
+            1 => "/courses/*",
+            2 => "/other/*",
+            _ => "*",
+        };
+        let expected = pattern_index == 3
+            || (pattern_index == 0 && path_index == 0)
+            || (pattern_index == 1 && path_index != 0);
+        assert_eq!(matches_pattern(path, pattern), expected);
+    }
+}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+  <title id="title">crefy logo</title>
+  <desc id="desc">A branching graph forming an open C.</desc>
+  <rect x="4" y="4" width="152" height="152" rx="33" fill="#111"/>
+  <g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M111 42H85C62 42 46 58 46 80s16 38 39 38h26"/>
+    <path d="M46 80h40l25-19"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="111" cy="42" r="8"/>
+    <circle cx="111" cy="61" r="8"/>
+    <circle cx="111" cy="118" r="8"/>
+  </g>
+</svg>

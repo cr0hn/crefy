@@ -1,0 +1,69 @@
+# crefy
+
+> Crefy is a Rust CLI that analyzes the navigation graph of a locally generated static website. It reports broken internal page links, navigation cycles, and paths that fail configured flow requirements. Its graph is stored in memory and custom checks use Cypher through Grafeo.
+
+## Start here
+
+- [README](README.md): human-oriented installation, usage, configuration, graph model, limitations, and development instructions.
+- [Project overview](docs/index.html): a visual introduction to the project.
+- [CLI and analysis implementation](src/main.rs): definitive behavior and report generation.
+- [CLI tests](tests/cli.rs), [graph tests](tests/graph.rs), [query tests](tests/query.rs): executable examples and regression checks.
+- [License](LICENSE): MIT license.
+
+## Installation and invocation
+
+Requires Rust 1.100 or newer. From a checkout:
+
+```sh
+cargo install --path . --locked
+crefy public
+crefy dist --human
+crefy dist --config crefy.yaml --output report.json
+```
+
+The positional argument is the local directory of generated HTML, such as Hugo's `public/` or Astro's `dist/`. Build the site first. Crefy does not crawl a live website or send network requests during analysis. `--config`/`-c` supplies optional YAML; `--output`/`-o` writes the report to a file; `--human` selects a readable report instead of JSON. `crefy --help` displays the complete interface.
+
+By default, the report is JSON on stdout with `schema_version`, `pages`, `links`, and `issues`. Each issue has `code`, `message`, `pages`, and `details`. Exit code `0` means no issues, `1` means issues were found, and `2` means an input, configuration, CLI, or execution error. Errors go to stderr.
+
+## Configuration
+
+```yaml
+base_url: https://example.com/
+flows:
+  - name: course-to-sale
+    sources:
+      - /courses/*
+    sinks:
+      - /purchase/
+queries:
+  - name: missing-pages
+    message: A referenced page is missing.
+    cypher: |
+      MATCH (p:Page)
+      WHERE p.exists = false
+      RETURN p.url AS url
+```
+
+`base_url` is optional and identifies the site's origin for absolute same-origin URLs. Flow patterns match normalized paths exactly, or by prefix when ending in `*`; each source and sink set must match at least one existing page. Sinks are absorbing: a path is considered complete when it first reaches a sink. A source may be a sink.
+
+Without configuration Crefy checks broken links and cycles. Flow rules detect a source that cannot reach a sink (`unreachable_sink`), an internal route to a non-sink leaf (`flow_dead_end`), and a cycle reachable before a sink (`flow_cycle`). The latter two include witness paths; a cycle can be reported even if it has an exit to a sink. `navigation_cycle` describes mutually reachable pages and does not by itself prove a visitor is trapped. `broken_link` identifies a source and nonexistent target. External and broken links are excluded from flow traversal, with broken links reported separately.
+
+## Cypher graph model
+
+Crefy builds an in-memory graph using Grafeo 0.6.3. Each `:Page` node has a normalized `url` string and an `exists` boolean. A directed `:LINKS_TO` edge connects a source page to an existing or missing target; missing targets have `exists = false`. Built-in graph algorithms also use petgraph.
+
+A configured `cypher` query must be read-only. Each returned row is a `custom_query` issue containing the query name, configured message, and row values; no rows means no issue. Use unique column aliases. Queries run without external access. Grafeo supports its own Cypher implementation; do not assume complete compatibility with every Cypher dialect. See [Grafeo's Cypher documentation](https://docs.grafeo.dev/model-and-query/cypher/) for syntax and supported features.
+
+## Scope and limitations
+
+Crefy analyzes local generated HTML rather than source templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and non-HTML assets. Inputs must be UTF-8. `index.html` and `.html` pages are normalized to trailing-slash routes. It does not model server rewrites, redirects, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Deployments under a URL subpath and custom URL mappings may require additional support. Performance and portability across platforms have not been verified.
+
+## Development
+
+```sh
+cargo fmt --check
+cargo test --locked
+cargo clippy --all-targets --locked -- -D warnings
+```
+
+Kani is an additional bounded model checker; it does not replace ordinary tests. After installing `kani-verifier` and running `cargo kani setup`, use `cargo kani`. The current harness covers selected flow-pattern combinations, not the graph algorithms or the entire application.
