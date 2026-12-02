@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.100"
 license = "MIT"
+authors = ["Daniel Alfocea (cr0hn) <daniel@danielalfocea.com>"]
 description = "Find broken paths before visitors get lost"
 repository = "https://github.com/cr0hn/crefy"
 readme = "README.md"

@@ -24,6 +24,7 @@ As a site grows, those journeys become harder to check by hand. **crefy helps yo
 
 ## Contents
 
+- [Why crefy?](#why-crefy)
 - [Install](#install)
 - [Your first check](#your-first-check)
 - [Configure your site](#configure-your-site)
@@ -32,6 +33,14 @@ As a site grows, those journeys become harder to check by hand. **crefy helps yo
 - [How it works and what it can see](#how-it-works-and-what-it-can-see)
 - [Development and contributions](#development-and-contributions)
 - [License](#license)
+
+## Why crefy?
+
+A large academy might connect each course to related lessons, recommendations, and a purchase page. Each link can work on its own while the journey still falls short: recommendations can loop, a path can end early, or a reader may never reach the intended destination.
+
+A broken-link checker can tell you whether a destination exists, but that alone does not establish whether a visitor can reach the right destination or become caught in a loop.
+
+crefy helps you look at those journeys as a whole. It shows where paths can go wrong, gives you an example route to investigate, and lets you check the destinations that matter to your site before you publish.
 
 ## Install
 
