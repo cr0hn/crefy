@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">crefy: Give every journey a way forward</title>
+  <desc id="desc">A branching path, with an unfinished route highlighted, accompanies the crefy wordmark and its promise to find broken paths before visitors get lost.</desc>
+  <rect width="1200" height="630" fill="#14251c"/>
+  <rect x="48" y="46" width="1104" height="538" rx="8" fill="none" stroke="#486554" stroke-width="2"/>
+  <g transform="translate(81 77)">
+    <rect width="60" height="60" rx="11" fill="#fff"/>
+    <g transform="translate(4 4) scale(.272)" fill="none" stroke="#14251c" stroke-width="9" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M127 49H82L49 82v28l33 33h45"/>
+      <path d="M49 96h48l28-28"/>
+    </g>
+    <g transform="translate(4 4) scale(.272)" fill="#14251c">
+      <rect x="122" y="43" width="12" height="12"/><rect x="119" y="62" width="12" height="12"/><rect x="122" y="137" width="12" height="12"/>
+    </g>
+  </g>
+  <text x="158" y="120" fill="#fff" font-family="Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-1.6">crefy</text>
+  <text x="83" y="274" fill="#f5f8ee" font-family="Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-2.8">Give every journey</text>
+  <text x="83" y="357" fill="#d8f46e" font-family="Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-2.8">a way forward.</text>
+  <text x="86" y="422" fill="#d2ded3" font-family="Arial, sans-serif" font-size="25">Find broken paths before visitors get lost.</text>
+  <g fill="none" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M848 445h83l66-66h91" stroke="#a9c8b2" stroke-width="5"/>
+    <path d="M931 445l66 66h91" stroke="#a9c8b2" stroke-width="5"/>
+    <path d="M848 445h-35l-42-42" stroke="#d8f46e" stroke-width="5" stroke-dasharray="11 11"/>
+  </g>
+  <g fill="#d8f46e"><rect x="838" y="435" width="20" height="20"/><rect x="1078" y="369" width="20" height="20"/></g>
+  <rect x="1078" y="501" width="20" height="20" fill="#f5f8ee"/>
+  <rect x="758" y="391" width="24" height="24" fill="none" stroke="#d8f46e" stroke-width="4"/>
+  <text x="86" y="548" fill="#9fb3a4" font-family="Arial, sans-serif" font-size="18" font-weight="700" letter-spacing="2">OPEN SOURCE · MADE FOR GROWING WEBSITES</text>
+</svg>

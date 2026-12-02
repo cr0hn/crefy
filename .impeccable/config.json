@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/index.html"
+        ],
+        "createdAt": "2026-12-02T15:35:54.955Z",
+        "reason": "Reviewed desktop and mobile layouts: full-width bands contain a centered .wrap with at least 18px horizontal inset; no text touches the colored boundary."
+      }
+    ]
+  }
+}

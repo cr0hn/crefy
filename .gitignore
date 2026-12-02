@@ -7,3 +7,5 @@
 *.p12
 *.pfx
 .DS_Store
+
+/.impeccable/shots/
