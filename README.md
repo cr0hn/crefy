@@ -27,6 +27,7 @@ As a site grows, those journeys become harder to check by hand. **crefy helps yo
 - [Why crefy?](#why-crefy)
 - [How crefy compares](#how-crefy-compares)
 - [Install](#install)
+- [Changelog](CHANGELOG.md)
 - [Your first check](#your-first-check)
 - [Configure your site](#configure-your-site)
 - [Use in CI/CD](#use-in-cicd)
@@ -62,9 +63,27 @@ Several established tools do an excellent job checking whether links and resourc
 
 ## Install
 
-A prebuilt macOS Apple Silicon binary is available from [GitHub Releases](https://github.com/cr0hn/crefy/releases). Other platforms can build from source.
+Prebuilt archives for macOS (Apple Silicon and Intel), Linux (x86-64 and ARM64), and Windows (x86-64) are published on [GitHub Releases](https://github.com/cr0hn/crefy/releases). Linux archives target glibc. The Windows archive targets 64-bit Windows with the MSVC runtime.
 
-Install [Rust](https://www.rust-lang.org/tools/install) 1.100 or newer, including Cargo. Then install crefy from GitHub:
+| Operating system | Architectures | Archive |
+| --- | --- | --- |
+| macOS | Apple Silicon (`aarch64`), Intel (`x86_64`) | `.tar.gz` |
+| Linux | ARM64 (`aarch64`), x86-64 (`x86_64`), glibc 2.17 or newer | `.tar.gz` |
+| Windows | x86-64 (`x86_64`), MSVC | `.zip` |
+
+On macOS, install the prebuilt binary with Homebrew:
+
+```sh
+brew tap cr0hn/tap
+brew trust --formula cr0hn/tap/crefy
+brew install cr0hn/tap/crefy
+```
+
+Homebrew requires explicit trust for third-party taps in current releases. This grants trust only to the `crefy` formula. It downloads the architecture-matched macOS archive and verifies its SHA-256 checksum.
+
+The macOS binaries are not code-signed or notarized. A manual download may trigger a Gatekeeper warning; Homebrew validates the archive against the formula's SHA-256 before installation.
+
+To build from source instead, install [Rust](https://www.rust-lang.org/tools/install) 1.100 or newer, including Cargo. Then install crefy from GitHub:
 
 ```sh
 cargo install --git https://github.com/cr0hn/crefy --locked
@@ -216,6 +235,16 @@ Crefy reads generated HTML, not generator templates or JavaScript execution. It 
 ## Development and contributions
 
 See [project status and design decisions](docs/PROJECT_STATUS.md) for known limitations, validation, and priorities, and [benchmarks and platform checks](docs/BENCHMARKS.md) for reproducible measurements.
+
+The Makefile provides local development and release commands. Run `make help` to see the full list. Common checks are:
+
+```sh
+make check
+make kani
+make benchmark BENCH_ARGS="--pages 10000 --links-per-page 4"
+```
+
+Release builds use macOS target support from the Rust toolchain, [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild) and Zig for Linux targets, and [`cargo-xwin`](https://github.com/rust-cross/cargo-xwin) for Windows MSVC. Install the Rust helpers with `make release-tooling`; install Zig separately (for example, `brew install zig` on macOS). To prepare and publish a release, first set the version in `Cargo.toml`, add release notes under `docs/releases/`, then run `make release`, review and commit the generated Homebrew formula, and run `make publish-release` followed by `make publish-tap`. The release commands publish tags, binaries and formulae; they do not create GitHub Actions workflows.
 
 ```sh
 cargo fmt --check

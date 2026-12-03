@@ -35,16 +35,16 @@ The following observations were made during initial development and should be re
 
 ## Publication state
 
-The source repository was public at <https://github.com/cr0hn/crefy>; see its Releases page for current published versions and available binaries. The landing source is in `docs/index.html`; it has not been deployed to a public website. The social card is present as SVG and PNG, with Open Graph and Twitter metadata on the landing. The card for the GitHub repository itself is a separate setting and was not configured during initial development because GitHub sign-in was required in the available browser. Until the landing is hosted, its own social preview cannot be verified end to end.
+The source repository is public at <https://github.com/cr0hn/crefy>. Release `v0.1.1` provides archives for macOS ARM64 and x86-64, Linux ARM64 and x86-64 (glibc 2.17), and Windows x86-64 MSVC. The `cr0hn/homebrew-tap` repository distributes architecture-specific macOS archives. The Makefile and release scripts build, package, verify checksums, publish releases and update the tap without GitHub Actions workflows. The Windows executable was cross-compiled but not run on Windows. The landing source is in `docs/index.html`; it has not been deployed to a public website. The social card is present as SVG and PNG, with Open Graph and Twitter metadata on the landing. The card for the GitHub repository itself is a separate setting and remains unconfigured. Until the landing is hosted, its own social preview cannot be verified end to end.
 
 ## Work remaining
 
 These are candidates for prioritization, not promises of planned releases:
 
-1. **Correctness against real builds:** broaden fixtures for HTML and URL handling, deployment under a subpath, redirects and rewrites, fragments, asset/page distinctions, generated links and edge cases. Decide which behaviors belong in scope before implementing them.
+1. **Correctness against real builds:** continue broadening fixtures for redirects and rewrites, fragment targets, asset/page distinctions, generated links and edge cases. Redirects and server rewrites remain outside the current model.
 2. **Flow behavior and diagnostics:** verify witness paths and cycles across larger and more varied graphs, including alternative routes, repeated links, and broken targets. Make reports actionable without treating every cycle as a trap.
-3. **Performance and portability:** broaden the recorded benchmarks to configured flows, cycles, broken links, Cypher and repeated/cold-cache runs; test Windows runtime and Linux x86-64. Publish claims only with reproducible evidence.
+3. **Performance and portability:** broaden the recorded benchmarks to configured flows, cycles, broken links, Cypher and repeated/cold-cache runs; validate the Windows executable on a Windows host and assess additional architectures.
 4. **Query and configuration robustness:** test supported Cypher constructs and error reporting, determinism and JSON value representations; document the limits of Grafeo's Cypher implementation and read-only protections.
 5. **Formal verification:** extend Kani only where meaningful properties can be checked within practical bounds; document assumptions and any incomplete runs.
-6. **Release readiness:** decide on versioning, distribution, security reporting and contribution processes, and repeat secret scans for future changes. CI configuration remains subject to the owner's explicit instruction.
+6. **Release maintenance:** keep platform builds, Homebrew formula checksums, checksums and release notes in sync; repeat secret scans for future changes. CI configuration remains subject to the owner's explicit instruction.
 7. **Landing and social preview:** choose a hosting approach compatible with the no-workflows instruction, verify social metadata against its eventual public URL, and set the repository's social image through GitHub when account access is available.

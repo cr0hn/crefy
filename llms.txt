@@ -14,6 +14,8 @@
 
 Requires Rust 1.100 or newer. From a checkout:
 
+Prebuilt release archives cover macOS ARM64 and x86-64, Linux ARM64 and x86-64, and Windows x86-64. macOS users can install from the `cr0hn/tap` Homebrew tap; current Homebrew versions require explicit trust for third-party formulae. See the README for exact commands and release details.
+
 ```sh
 cargo install --path . --locked
 crefy public
@@ -70,10 +72,10 @@ Crefy analyzes local generated HTML rather than source templates or JavaScript e
 
 ## Development
 
+Run `make help` for the available development, test, benchmark, packaging, GitHub Release, and Homebrew tap targets. The release matrix uses `cargo-zigbuild` and Zig for Linux targets and `cargo-xwin` for Windows MSVC binaries. Release preparation does not create GitHub Actions workflows.
+
 ```sh
-cargo fmt --check
-cargo test --locked
-cargo clippy --all-targets --locked -- -D warnings
+make check
 ```
 
 Kani is an additional bounded model checker; it does not replace ordinary tests. After installing `kani-verifier` and running `cargo kani setup`, use `cargo kani`. The harnesses cover selected flow patterns and the reverse-reachability core on all directed two-node graphs and absorbing sets; they do not prove the full graph analysis or application.
