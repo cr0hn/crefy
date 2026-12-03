@@ -134,7 +134,6 @@ def write_formula(destination, output, version):
     formula = f'''class Crefy < Formula
   desc "Find broken paths before visitors get lost"
   homepage "https://github.com/cr0hn/crefy"
-  version "{version}"
   license "MIT"
   depends_on :macos
 

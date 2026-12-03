@@ -6,6 +6,8 @@ PYTHON ?= python3
 GH ?= gh
 RUSTUP ?= rustup
 CARGO_ZIGBUILD ?= $(CARGO) zigbuild
+CARGO_ZIGBUILD_VERSION ?= 0.24.1
+CARGO_XWIN_VERSION ?= 0.24.2
 ZIGBUILD_GLIBC ?= 2.17
 VERSION ?= $(shell sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
 TAG := v$(VERSION)
@@ -19,7 +21,7 @@ LINUX_TARGETS := x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 WINDOWS_TARGETS := x86_64-pc-windows-msvc
 RELEASE_TARGETS := $(MAC_TARGETS) $(LINUX_TARGETS) $(WINDOWS_TARGETS)
 
-.PHONY: help fmt fmt-check test clippy kani check build release-tooling release-build release-build-matrix \
+.PHONY: help fmt fmt-check test clippy kani version-check version-bump check build release-tooling release-build release-build-matrix \
 	package package-all release-assets release-verify homebrew-formula homebrew-audit \
 	release publish-release publish-tap benchmark benchmark-compare clean
 
@@ -41,14 +43,21 @@ clippy: ## Run Clippy with warnings denied
 kani: ## Run bounded Kani proofs (requires cargo-kani)
 	$(CARGO) kani
 
-check: fmt-check test clippy ## Run formatting, tests, and Clippy
+version-check: ## Check Cargo.toml and Cargo.lock versions match
+	$(PYTHON) scripts/set-version.py --check
+
+version-bump: ## Update Cargo.toml and Cargo.lock; set VERSION=x.y.z
+	@test "$(VERSION)" != "" || { echo "Set VERSION=x.y.z" >&2; exit 2; }
+	$(PYTHON) scripts/set-version.py "$(VERSION)"
+
+check: fmt-check test clippy version-check ## Run formatting, tests, Clippy, and manifest consistency
 
 build: ## Build the current host in debug mode
 	$(CARGO) build --locked
 
 release-tooling: ## Install the Rust helpers used by the release build matrix
-	$(CARGO) install cargo-zigbuild --locked
-	$(CARGO) install cargo-xwin --locked
+	$(CARGO) install cargo-zigbuild --version $(CARGO_ZIGBUILD_VERSION) --locked
+	$(CARGO) install cargo-xwin --version $(CARGO_XWIN_VERSION) --locked
 
 release-build: ## Build one target; set TARGET and optionally BUILDER
 	@test -n "$(TARGET)" || { echo "Set TARGET=<Rust target triple>" >&2; exit 2; }

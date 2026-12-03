@@ -1,7 +1,6 @@
 class Crefy < Formula
   desc "Find broken paths before visitors get lost"
   homepage "https://github.com/cr0hn/crefy"
-  version "0.1.1"
   license "MIT"
   depends_on :macos
 

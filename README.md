@@ -244,7 +244,7 @@ make kani
 make benchmark BENCH_ARGS="--pages 10000 --links-per-page 4"
 ```
 
-Release builds use macOS target support from the Rust toolchain, [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild) and Zig for Linux targets, and [`cargo-xwin`](https://github.com/rust-cross/cargo-xwin) for Windows MSVC. Install the Rust helpers with `make release-tooling`; install Zig separately (for example, `brew install zig` on macOS). To prepare and publish a release, first set the version in `Cargo.toml`, add release notes under `docs/releases/`, then run `make release`, review and commit the generated Homebrew formula, and run `make publish-release` followed by `make publish-tap`. The release commands publish tags, binaries and formulae; they do not create GitHub Actions workflows.
+Release builds use macOS target support from the Rust toolchain, [`cargo-zigbuild`](https://github.com/rust-cross/cargo-zigbuild) and Zig for Linux targets, and [`cargo-xwin`](https://github.com/rust-cross/cargo-xwin) for Windows MSVC. Install the Rust helpers with `make release-tooling`; install Zig separately (for example, `brew install zig` on macOS). To prepare the next release, run `make version-bump VERSION=0.1.2`, update [CHANGELOG.md](CHANGELOG.md), and add notes under `docs/releases/`. Then run `make release`, review and commit the generated Homebrew formula, and run `make publish-release` followed by `make publish-tap`. The release commands publish tags, binaries and formulae; they do not create GitHub Actions workflows.
 
 ```sh
 cargo fmt --check
