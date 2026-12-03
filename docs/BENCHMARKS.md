@@ -34,4 +34,4 @@ This sparse, acyclic workload uses no custom configuration, flows, broken links,
 
 ## Platform validation
 
-On 2026-12-03, the test suite passed locally on macOS ARM64, macOS x86-64 under Rosetta, and Linux ARM64 in a Rust 1.100 container. A `cargo check --locked --target x86_64-pc-windows-gnu` passed from macOS; this is a compile check only, not a Windows binary execution or runtime test. Linux x86-64, Windows runtime, and other architectures remain unverified. See the release assets for the platforms actually distributed.
+On 2026-12-03, the test suite passed on macOS ARM64, macOS x86-64 under Rosetta, and Linux ARM64 in Rust 1.100 containers. It also passed in a Linux x86-64 Rust 1.100 container under emulation on an ARM64 host; this validates the x86-64 Linux userspace and binary behavior under emulation, not native x86-64 hardware. A `cargo check --locked --target x86_64-pc-windows-gnu` passed from macOS; this is a compile check only, not a Windows binary execution or runtime test. Windows runtime and other architectures remain unverified. See the release assets for the platforms actually distributed.
