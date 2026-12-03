@@ -1,3 +1,5 @@
+mod reachability;
+
 use anyhow::{bail, Context, Result};
 use clap::Parser;
 use grafeo::{GrafeoDB, Identity, Role, Value};
@@ -38,8 +40,25 @@ struct Args {
 struct Config {
     /// Public site origin, used to identify same-origin absolute links.
     base_url: Option<String>,
+    checks: Checks,
     flows: Vec<Flow>,
     queries: Vec<Query>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum CheckLevel {
+    #[default]
+    Error,
+    Warning,
+    Off,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Checks {
+    navigation_cycles: CheckLevel,
+    flow_cycles: CheckLevel,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +77,7 @@ struct Query {
 #[derive(Serialize)]
 struct Issue {
     code: String,
+    severity: CheckLevel,
     message: String,
     pages: Vec<String>,
     details: serde_json::Value,
@@ -70,14 +90,14 @@ struct Report {
     issues: Vec<Issue>,
 }
 
-fn page_urls(root: &Path, path: &Path) -> Result<(String, String)> {
+fn page_urls(root: &Path, path: &Path, base: &Url) -> Result<(String, String)> {
     let relative = path.strip_prefix(root)?;
-    let mut url = Url::parse("https://crefy.invalid/")?;
+    let mut url = base.clone();
     {
         let mut segments = url
             .path_segments_mut()
             .map_err(|_| anyhow::anyhow!("invalid base URL"))?;
-        segments.clear();
+        segments.pop_if_empty();
         for component in relative.components() {
             let name = component
                 .as_os_str()
@@ -118,6 +138,7 @@ fn matches_pattern(url: &str, pattern: &str) -> bool {
 fn issue(code: &str, message: String, pages: Vec<String>, details: serde_json::Value) -> Issue {
     Issue {
         code: code.into(),
+        severity: CheckLevel::Error,
         message,
         pages,
         details,
@@ -131,21 +152,19 @@ fn reverse_paths(
     sinks: &BTreeSet<NodeIndex>,
     seeds: impl IntoIterator<Item = NodeIndex>,
 ) -> Vec<Option<NodeIndex>> {
-    let mut next = vec![None; graph.node_count()];
-    let mut queue = VecDeque::new();
-    for seed in seeds {
-        next[seed.index()] = Some(seed);
-        queue.push_back(seed);
-    }
-    while let Some(node) = queue.pop_front() {
-        for previous in graph.neighbors_directed(node, Direction::Incoming) {
-            if !sinks.contains(&previous) && next[previous.index()].is_none() {
-                next[previous.index()] = Some(node);
-                queue.push_back(previous);
-            }
-        }
-    }
-    next
+    reachability::reverse_paths(
+        graph.node_count(),
+        seeds.into_iter().map(|seed| seed.index()),
+        |node| {
+            graph
+                .neighbors_directed(NodeIndex::new(node), Direction::Incoming)
+                .map(|previous| previous.index())
+        },
+        |node| sinks.contains(&NodeIndex::new(node)),
+    )
+    .into_iter()
+    .map(|node| node.map(NodeIndex::new))
+    .collect()
 }
 
 fn witness_path(next: &[Option<NodeIndex>], source: NodeIndex) -> Vec<NodeIndex> {
@@ -228,7 +247,7 @@ fn run(args: &Args) -> Result<Report> {
         }
         None => Config::default(),
     };
-    let origin = Url::parse(
+    let mut origin = Url::parse(
         config
             .base_url
             .as_deref()
@@ -236,6 +255,14 @@ fn run(args: &Args) -> Result<Report> {
     )?;
     if !matches!(origin.scheme(), "http" | "https") || origin.host_str().is_none() {
         bail!("base_url must be an HTTP(S) URL");
+    }
+    origin.set_query(None);
+    origin.set_fragment(None);
+    if !origin.path().ends_with('/') {
+        origin
+            .path_segments_mut()
+            .map_err(|_| anyhow::anyhow!("base_url must have a hierarchical path"))?
+            .push("");
     }
     let mut files = BTreeMap::new();
     for entry in WalkDir::new(&root).follow_links(false) {
@@ -246,7 +273,7 @@ fn run(args: &Args) -> Result<Report> {
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("html"))
         {
-            let (url, file_url) = page_urls(&root, entry.path())?;
+            let (url, file_url) = page_urls(&root, entry.path(), &origin)?;
             if files
                 .insert(url.clone(), (entry.path().to_path_buf(), file_url))
                 .is_some()
@@ -282,7 +309,7 @@ fn run(args: &Args) -> Result<Report> {
             .unwrap_or(page_base);
         for el in document.select(&selector) {
             let href = el.value().attr("href").unwrap_or("").trim();
-            if href.is_empty() || href.starts_with('#') {
+            if href.is_empty() {
                 continue;
             }
             let Ok(target) = page_base.join(href) else {
@@ -291,7 +318,18 @@ fn run(args: &Args) -> Result<Report> {
             if target.origin() != origin.origin() || !is_page_path(target.path()) {
                 continue;
             }
-            let target = normalize_path(target.path());
+            let base_path = origin.path();
+            if base_path != "/"
+                && target.path() != base_path.trim_end_matches('/')
+                && !target.path().starts_with(base_path)
+            {
+                continue;
+            }
+            let target_path = normalize_path(target.path());
+            if target.fragment().is_some() && target_path == *source {
+                continue;
+            }
+            let target = target_path;
             if nodes.contains_key(&target) {
                 edges.insert((source.clone(), target));
             } else {
@@ -314,10 +352,18 @@ fn run(args: &Args) -> Result<Report> {
     for component in kosaraju_scc(&graph) {
         let self_loop =
             component.len() == 1 && graph.find_edge(component[0], component[0]).is_some();
-        if component.len() > 1 || self_loop {
+        if (component.len() > 1 || self_loop) && config.checks.navigation_cycles != CheckLevel::Off
+        {
             let mut pages: Vec<_> = component.iter().map(|n| graph[*n].clone()).collect();
             pages.sort();
-            issues.push(issue("navigation_cycle", format!("Pages are mutually reachable: {}", pages.join(", ")), pages, serde_json::json!({"meaning": "A cycle exists; it does not necessarily trap visitors."})));
+            let mut finding = issue(
+                "navigation_cycle",
+                format!("Pages are mutually reachable: {}", pages.join(", ")),
+                pages,
+                serde_json::json!({"meaning": "A cycle exists; it does not necessarily trap visitors."}),
+            );
+            finding.severity = config.checks.navigation_cycles;
+            issues.push(finding);
         }
     }
     for flow in &config.flows {
@@ -417,7 +463,7 @@ fn run(args: &Args) -> Result<Report> {
                     serde_json::json!({"flow": flow.name, "path": path}),
                 ));
             }
-            if to_cycle[node.index()].is_some() {
+            if to_cycle[node.index()].is_some() && config.checks.flow_cycles != CheckLevel::Off {
                 let route = witness_path(&to_cycle, *node);
                 let entry = *route.last().expect("witness includes source");
                 let component = component_for[entry.index()].expect("witness ends at a cycle");
@@ -426,12 +472,14 @@ fn run(args: &Args) -> Result<Report> {
                     .map(|n| graph[*n].clone())
                     .collect();
                 let path: Vec<_> = route.iter().map(|n| graph[*n].clone()).collect();
-                issues.push(issue(
+                let mut finding = issue(
                     "flow_cycle",
                     format!("Flow {}: {url} can loop without reaching a sink", flow.name),
                     path.clone(),
                     serde_json::json!({"flow": flow.name, "path": path, "cycle": cycle}),
-                ));
+                );
+                finding.severity = config.checks.flow_cycles;
+                issues.push(finding);
             }
         }
     }
@@ -506,7 +554,12 @@ fn main() {
                 report.issues.len()
             );
             for i in &report.issues {
-                out.push_str(&format!("\n[{}] {}\n", i.code, i.message));
+                let severity = match i.severity {
+                    CheckLevel::Error => "error",
+                    CheckLevel::Warning => "warning",
+                    CheckLevel::Off => unreachable!("disabled checks do not emit issues"),
+                };
+                out.push_str(&format!("\n[{severity}] [{}] {}\n", i.code, i.message));
                 if !i.details.is_null() {
                     out.push_str(&format!("  {}\n", i.details));
                 }
@@ -520,7 +573,10 @@ fn main() {
         } else {
             print!("{output}");
         }
-        Ok(!report.issues.is_empty())
+        Ok(report
+            .issues
+            .iter()
+            .any(|issue| issue.severity == CheckLevel::Error))
     }) {
         Ok(false) => {}
         Ok(true) => std::process::exit(1),

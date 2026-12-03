@@ -1,0 +1,15 @@
+base_url: https://example.com/academy/
+flows:
+  - name: course-to-enrollment
+    sources: ['/academy/courses/rust/']
+    sinks: ['/academy/buy/']
+  - name: blog-to-enrollment
+    sources: ['/academy/blog/']
+    sinks: ['/academy/buy/']
+queries:
+  - name: missing-pages
+    message: Missing page
+    cypher: |
+      MATCH (page:Page)
+      WHERE page.exists = false
+      RETURN page.url AS url

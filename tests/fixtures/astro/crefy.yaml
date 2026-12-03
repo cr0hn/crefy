@@ -1,0 +1,7 @@
+flows:
+  - name: home-to-destination
+    sources: ['/']
+    sinks: ['/destination/']
+  - name: guide-to-destination
+    sources: ['/guide/']
+    sinks: ['/destination/']

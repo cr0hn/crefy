@@ -9,7 +9,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-7c3aed.svg)](LICENSE)
 [![Rust 1.100+](https://img.shields.io/badge/Rust-1.100%2B-de5e3a?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 
-[Get started](#install) · [Configure flows](#configure-your-site) · [Write a check](#write-your-own-checks) · [Landing page source](docs/index.html)
+[Get started](#install) · [How crefy compares](#how-crefy-compares) · [Configure flows](#configure-your-site) · [Write a check](#write-your-own-checks) · [Landing page source](docs/index.html)
 
 **For AI assistants: [read the llms.txt reference](llms.txt)**
 </div>
@@ -20,11 +20,12 @@ A course recommendation leads back to itself. A link points to a page that no lo
 
 As a site grows, those journeys become harder to check by hand. **crefy helps you find the gaps before your readers do.** Give it your built site and the destinations that matter; it will reveal broken links, cycles, and paths that can miss their destination. You can add your own checks as your site grows.
 
-> **Early project:** behavior and interfaces may evolve. Performance and cross-platform portability have not yet been verified.
+> **Early project:** interfaces may evolve. Initial performance measurements and platform checks are available in [benchmarks and platform checks](docs/BENCHMARKS.md); they are limited observations, not guarantees.
 
 ## Contents
 
 - [Why crefy?](#why-crefy)
+- [How crefy compares](#how-crefy-compares)
 - [Install](#install)
 - [Your first check](#your-first-check)
 - [Configure your site](#configure-your-site)
@@ -42,6 +43,22 @@ A large academy might connect each course to related lessons, recommendations, a
 A broken-link checker can tell you whether a destination exists, but that alone does not establish whether a visitor can reach the right destination or become caught in a loop.
 
 crefy helps you look at those journeys as a whole. It shows where paths can go wrong, gives you an example route to investigate, and lets you check the destinations that matter to your site before you publish.
+
+## How crefy compares
+
+Several established tools do an excellent job checking whether links and resources resolve. Crefy focuses on a different question: **does a visitor's journey through internal pages reach the destination your site intends?** Use a link checker alongside Crefy when you also need external URL, asset, or fragment validation.
+
+| Capability | crefy | [lychee](https://github.com/lycheeverse/lychee) | [htmltest](https://github.com/wjdp/htmltest) | [Linkinator](https://github.com/JustinBeckwith/linkinator) |
+| --- | --- | --- | --- | --- |
+| Checks generated local HTML | Yes | Yes | Yes | Yes |
+| Checks broken internal page links | Yes | Yes | Yes | Yes |
+| Checks external URLs | No | Yes | Yes | Yes |
+| Validates fragment targets | No | Optional | Yes | Optional |
+| Finds navigation cycles and dead-end routes | Yes | Not documented | Not documented | Not documented |
+| Checks configured source-to-destination flows | Yes | Not documented | Not documented | Not documented |
+| Custom graph checks with Cypher | Yes | Not documented | Not documented | Not documented |
+
+“Not documented” means the project's published documentation does not describe that capability; it is not a claim about every possible extension. Feature descriptions are based on the projects' [lychee documentation](https://github.com/lycheeverse/lychee#features), [htmltest documentation](https://github.com/wjdp/htmltest#whats-tested), and [Linkinator documentation](https://github.com/JustinBeckwith/linkinator#features). See the [benchmark notes](docs/BENCHMARKS.md) for a measured run on a shared synthetic site and why its timings are not a performance ranking.
 
 ## Install
 
@@ -85,12 +102,12 @@ crefy dist --config crefy.yaml --human
 crefy --help
 ```
 
-The report has a schema version, page and distinct internal-link counts, and a list of issues. Each issue includes a `code`, a `message`, relevant `pages`, and structured `details`. Its possible codes are `broken_link`, `navigation_cycle`, `unreachable_sink`, `flow_dead_end`, `flow_cycle`, and `custom_query`. The format selected by `--human` applies to file output as well.
+The report has a schema version, page and distinct internal-link counts, and a list of issues. Each issue includes a `code`, `severity` (`error` or `warning`), a `message`, relevant `pages`, and structured `details`. Its possible codes are `broken_link`, `navigation_cycle`, `unreachable_sink`, `flow_dead_end`, `flow_cycle`, and `custom_query`. The format selected by `--human` applies to file output as well.
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Analysis completed and found no issues. |
-| `1` | Analysis completed and found at least one issue. |
+| `0` | Analysis completed without errors; warnings may still be present. |
+| `1` | Analysis completed and found at least one error. |
 | `2` | Input, configuration, command-line, or execution error. |
 
 Errors are written to stderr. Build the site before running crefy.
@@ -99,11 +116,11 @@ Errors are written to stderr. Build the site before running crefy.
 
 Run crefy after building your site and retain `report.json` as a pipeline artifact, even if the check reports issues. Use your CI system's equivalent of an always-run artifact step; no vendor-specific workflow is required. The report is written for exit codes `0` and `1`; an execution error (`2`) may not produce a report. Use a clean output path so a previous run cannot be mistaken for the current one.
 
-For example, this POSIX shell snippet distinguishes a clean result, findings and execution errors while preserving the original exit code:
+For example, this POSIX shell snippet distinguishes a result without errors, error findings and execution errors while preserving the original exit code:
 
 ```sh
 if crefy dist --config crefy.yaml --output report.json; then
-  echo "No navigation issues found."
+  echo "No errors found; inspect report.json for warnings."
 else
   status=$?
   case "$status" in
@@ -141,9 +158,21 @@ queries:
       RETURN p.url AS url
 ```
 
-`base_url` must be an HTTP(S) URL. Use your site's public origin when its HTML contains absolute links to the same site. The placeholder origin used when this option is omitted cannot identify absolute links to your site as internal.
+`base_url` must be an HTTP(S) URL. Use your site's public URL when its HTML contains absolute links to the same site. For a site deployed below a URL prefix, include that prefix, for example `https://example.com/docs/`: page URLs, source and sink patterns, and query results then include `/docs/`. Same-origin links outside that prefix are outside the analyzed site. The placeholder origin used when this option is omitted cannot identify absolute links to your site as internal.
 
 Flow patterns match normalized page paths exactly, or by prefix if they end in `*`. For example, `/courses/*` matches `/courses/rust/`, while `/purchase/` matches that path exactly. A flow needs at least one source pattern and one sink pattern, and each set must match at least one existing page; otherwise analysis fails with an error. A page may be both a source and a sink.
+
+### Reduce cycle noise in CI
+
+Navigation cycles can be intentional, for example when a shared menu links pages to one another. The default treats both navigation cycles and cycles in configured flows as errors. To keep them visible without failing the pipeline, set them to warnings:
+
+```yaml
+checks:
+  navigation_cycles: warning
+  flow_cycles: warning
+```
+
+Each setting accepts `error` (the default), `warning` or `off`. Warnings remain in both JSON and human reports but do not cause exit code `1`; `off` suppresses that category of issue. These controls affect reporting only: they do not remove graph links or change reachability and Cypher queries. Broken links, unreachable sinks, dead ends, and custom-query results remain errors. A warning-only report exits `0`; inspect its `issues` array if warnings matter to your pipeline.
 
 Flow checks treat matching sinks as absorbing destinations: a path is considered complete when it first reaches a sink. For each source, Crefy reports a `flow_dead_end` when an internal path reaches a non-sink page with no internal outgoing links, and a `flow_cycle` when a cycle can be reached before a sink. These issues include an example path; cycle details also include a closed cycle. Such issues can occur even when an alternative path reaches a sink. An `unreachable_sink` issue additionally identifies a source with no path to any matching sink. Only existing internal page links are included in these checks; external links and broken links are excluded, with broken links reported separately.
 
@@ -182,11 +211,11 @@ This duplicates the built-in broken-link check and is intended as a minimal quer
 
 Crefy is a Rust CLI that builds an in-memory navigation graph from generated HTML. It runs locally without crawling or network requests during analysis, and it needs no database server.
 
-Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. It does not model server rewrites, redirects, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Deployments under a URL subpath and sites with custom URL mappings may need additional support.
+Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. It does not model server rewrites, redirects, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Same-page links with fragments are ignored; links with fragments to another page still connect to that page. Sites with custom URL mappings may need additional support.
 
 ## Development and contributions
 
-See [project status and design decisions](docs/PROJECT_STATUS.md) for known limitations, validation, and priorities.
+See [project status and design decisions](docs/PROJECT_STATUS.md) for known limitations, validation, and priorities, and [benchmarks and platform checks](docs/BENCHMARKS.md) for reproducible measurements.
 
 ```sh
 cargo fmt --check
@@ -202,7 +231,7 @@ cargo kani setup
 cargo kani
 ```
 
-The `flow_patterns_match_expected_paths` harness checks 12 combinations of exact and prefix flow patterns using the actual matching helper. This harness has passed locally. Its assumptions and assertions define the scope of that result: it does not verify the graph algorithms or the application as a whole, and it does not replace the ordinary tests.
+Kani verifies the pattern-matching helper and the shared reverse-reachability core for all directed graphs of two nodes and their absorbing sets. A separate conventional test compares that core against transitive closure over 12,288 three-node configurations. These bounded checks do not prove the full graph analysis or application correct and do not replace the ordinary tests.
 
 Contributions and issue reports are welcome. When reporting a problem, include a small generated-site fixture, the command and configuration used, and the expected and actual behavior. Keep examples and documentation in English.
 

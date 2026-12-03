@@ -15,7 +15,7 @@ Crefy is a fast, portable Rust CLI that analyzes the navigation graph of a gener
 
 ## Current implementation
 
-- `src/main.rs` contains CLI parsing, HTML ingestion, graph construction, built-in checks, YAML configuration, Cypher queries, and reporting.
+- `src/main.rs` contains CLI parsing, HTML ingestion, graph construction, built-in checks, YAML configuration, Cypher queries, and reporting; `src/reachability.rs` contains the shared reverse-traversal core and bounded verification.
 - `tests/cli.rs` contains end-to-end CLI tests.
 - `README.md` documents behavior, configuration, commands, and known limitations; `llms.txt` is the assistant-facing reference.
 - `docs/PROJECT_STATUS.md` records initial decisions, evidence, and outstanding work; revisit it when behavior or verification changes.
