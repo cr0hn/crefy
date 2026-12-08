@@ -56,3 +56,7 @@ Root `_redirects` rules are applied before checking page existence. `redirected_
 ## Shared navigation and cycle grouping
 
 `ignore_links_in` excludes links inside selected elements from the analysis graph while preserving broken-link checks and Cypher relationships. Flow-cycle findings enumerate elementary directed cycles and list all sources reaching each cycle before a sink. Dense graphs can contain exponentially many cycles. CLI fixtures cover ignored navigation, retained broken links, grouping, and multiple cycles in one strongly connected component.
+
+## Duplicate routes
+
+Duplicate normalized routes emit a warning and use the lexicographically first URL-encoded file path. A CLI fixture checks the selected file is analyzed and other findings remain visible.

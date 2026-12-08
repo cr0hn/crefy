@@ -207,6 +207,10 @@ Use `ignore_links_in: [header, footer, nav, "[data-crefy-ignore]"]` to exclude l
 
 Each `flow_cycle` describes one distinct elementary directed cycle and includes `details.sources`, the sorted source pages that can reach it before a sink. `details.path` is a witness for the first source; `details.cycle` is the cycle. A source may appear in several cycle issues. The number of elementary cycles can grow exponentially in dense graphs, so cycle analysis can be expensive; use selectors or disable `checks.flow_cycles` when appropriate.
 
+## Duplicate routes
+
+When several HTML files normalize to the same route, Crefy emits one `duplicate_route` warning and analyzes the file whose URL-encoded file path sorts first lexicographically. The issue lists all candidate file paths and the selected one. Other candidates are not analyzed.
+
 ## Redirects
 
 Crefy reads the root `_redirects` file before checking internal page targets. Rules use `from to [status]`, with an optional single `*` captured as `:splat`; the first matching rule wins and redirect chains are followed. Omitted status and 3xx statuses are supported. Other statuses, including 200 rewrites, are rejected. Cyclic chains and chains longer than 100 steps are errors. Rules match URL paths exactly; host-specific rules, named placeholders, conditions and forced redirect syntax are not supported. External redirect destinations are not checked over the network.

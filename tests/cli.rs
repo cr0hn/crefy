@@ -207,3 +207,33 @@ fn groups_distinct_cycles_in_the_same_component_separately() {
         .collect();
     assert_eq!(cycles.len(), 2, "{cycles:?}");
 }
+
+#[test]
+fn duplicate_routes_warn_and_keep_lexicographically_first_file() {
+    let site = tempfile::tempdir().unwrap();
+    fs::create_dir_all(site.path().join("en/404")).unwrap();
+    fs::write(site.path().join("index.html"), "<a href='/en/404/'>404</a>").unwrap();
+    fs::write(
+        site.path().join("en/404.html"),
+        "<a href='/missing/'>Missing</a>",
+    )
+    .unwrap();
+    fs::write(site.path().join("en/404/index.html"), "<h1>Other</h1>").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let issues = report["issues"].as_array().unwrap();
+    assert!(issues.iter().any(|i| i["code"] == "duplicate_route"
+        && i["severity"] == "warning"
+        && i["pages"] == serde_json::json!(["/en/404/"])));
+    assert!(issues.iter().any(|i| i["code"] == "broken_link"
+        && i["pages"] == serde_json::json!(["/en/404/", "/missing/"])));
+}

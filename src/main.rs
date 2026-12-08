@@ -244,7 +244,7 @@ fn run(args: &Args) -> Result<Report> {
             .map_err(|_| anyhow::anyhow!("base_url must have a hierarchical path"))?
             .push("");
     }
-    let mut files = BTreeMap::new();
+    let mut candidates: BTreeMap<String, Vec<(PathBuf, String)>> = BTreeMap::new();
     for entry in WalkDir::new(&root).follow_links(false) {
         let entry = entry?;
         if entry.file_type().is_file()
@@ -254,13 +254,31 @@ fn run(args: &Args) -> Result<Report> {
                 .is_some_and(|e| e.eq_ignore_ascii_case("html"))
         {
             let (url, file_url) = page_urls(&root, entry.path(), &origin)?;
-            if files
-                .insert(url.clone(), (entry.path().to_path_buf(), file_url))
-                .is_some()
-            {
-                bail!("multiple HTML files map to {url}");
-            }
+            candidates
+                .entry(url)
+                .or_default()
+                .push((entry.path().to_path_buf(), file_url));
         }
+    }
+    let mut issues = Vec::new();
+    let mut files = BTreeMap::new();
+    for (url, mut choices) in candidates {
+        choices.sort_by(|a, b| a.1.cmp(&b.1));
+        if choices.len() > 1 {
+            let paths: Vec<_> = choices
+                .iter()
+                .map(|(_, file_url)| file_url.clone())
+                .collect();
+            let mut finding = issue(
+                "duplicate_route",
+                format!("Multiple HTML files map to {url}; using {}", paths[0]),
+                vec![url.clone()],
+                serde_json::json!({"route": url, "files": paths, "selected": choices[0].1}),
+            );
+            finding.severity = CheckLevel::Warning;
+            issues.push(finding);
+        }
+        files.insert(url, choices.remove(0));
     }
     if files.is_empty() {
         bail!("no HTML files found in {}", root.display());
@@ -351,7 +369,6 @@ fn run(args: &Args) -> Result<Report> {
     for (source, target) in &analysis_edges {
         graph.add_edge(nodes[source], nodes[target], ());
     }
-    let mut issues = Vec::new();
     for (source, original, target) in &redirected {
         if config.checks.redirected_links != CheckLevel::Off {
             let mut finding = issue(
