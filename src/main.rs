@@ -29,6 +29,9 @@ struct Args {
     /// Optional YAML configuration
     #[arg(short, long)]
     config: Option<PathBuf>,
+    /// Override the configured public site URL
+    #[arg(long)]
+    base_url: Option<String>,
     /// Render a human-readable report instead of JSON
     #[arg(long)]
     human: bool,
@@ -320,9 +323,9 @@ fn run(args: &Args) -> Result<Report> {
         None => Config::default(),
     };
     let mut origin = Url::parse(
-        config
-            .base_url
+        args.base_url
             .as_deref()
+            .or(config.base_url.as_deref())
             .unwrap_or("https://crefy.invalid/"),
     )?;
     if !matches!(origin.scheme(), "http" | "https") || origin.host_str().is_none() {

@@ -207,6 +207,8 @@ Use `ignore_links_in: [header, footer, nav, "[data-crefy-ignore]"]` to exclude l
 
 Each `flow_cycle` describes one distinct elementary directed cycle and includes `details.sources`, the sorted source pages that can reach it before a sink. `details.path` is a witness for the first source; `details.cycle` is the cycle. A source may appear in several cycle issues. The number of elementary cycles can grow exponentially in dense graphs, so cycle analysis can be expensive; use selectors or disable `checks.flow_cycles` when appropriate.
 
+`--base-url https://staging.example/` overrides `base_url` in the YAML configuration, including its deployment path prefix.
+
 ## External flow sinks
 
 Flow sinks can be absolute HTTP(S) URLs or prefixes ending in `*`, such as `https://app.example.com/buy/*`. Matching outbound links lead to terminal nodes for that flow; no network request checks them. An external sink is valid even when no link matches it, in which case affected sources cannot reach it. Other external links remain excluded from that flow. External terminal nodes are not included in the page/link counts or the Cypher graph. Fragments are ignored; query strings participate in matching.

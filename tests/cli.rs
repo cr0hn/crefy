@@ -364,3 +364,36 @@ fn unlinked_external_sink_is_unreachable_and_other_flows_ignore_it() {
         .iter()
         .any(|i| i["code"] == "flow_dead_end" && i["details"]["flow"] == "internal"));
 }
+
+#[test]
+fn base_url_cli_overrides_yaml_origin_and_prefix() {
+    let site = tempfile::tempdir().unwrap();
+    fs::write(
+        site.path().join("index.html"),
+        "<a href='https://staging.example/docs/missing/'>Missing</a>",
+    )
+    .unwrap();
+    let config = site.path().join("config.yaml");
+    fs::write(&config, "base_url: https://production.example/\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .arg("--config")
+        .arg(config)
+        .arg("--base-url")
+        .arg("https://staging.example/docs/")
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["code"] == "broken_link"
+            && i["pages"] == serde_json::json!(["/docs/", "/docs/missing/"])));
+}

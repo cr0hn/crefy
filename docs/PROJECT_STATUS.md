@@ -68,3 +68,7 @@ Duplicate normalized routes emit a warning and use the lexicographically first U
 ## External flow sinks
 
 HTTP(S) URLs and prefixes can be terminal sinks. A configured external sink is valid even with no matching link, yielding unreachable sources. Matching is local and no availability check is performed. CLI fixtures cover exact, prefix and unlinked sinks.
+
+## Base URL override
+
+`--base-url` overrides the YAML origin and deployment prefix. A CLI fixture checks staging links and the resulting normalized paths.
