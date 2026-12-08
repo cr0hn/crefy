@@ -6,15 +6,15 @@ class Crefy < Formula
 
   on_arm do
     on_macos do
-      url "https://github.com/cr0hn/crefy/releases/download/v0.2.0/crefy-v0.2.0-aarch64-apple-darwin.tar.gz"
-      sha256 "376e7d52a6b00601a88649e5788d3748f47e533fc5853d8fb51f4e9a3ab45a12"
+      url "https://github.com/cr0hn/crefy/releases/download/v0.2.1/crefy-v0.2.1-aarch64-apple-darwin.tar.gz"
+      sha256 "f197adf9704587707407743ea6a2d9ee8a5b762055017ed976ecc7b0d89fdaca"
     end
   end
 
   on_intel do
     on_macos do
-      url "https://github.com/cr0hn/crefy/releases/download/v0.2.0/crefy-v0.2.0-x86_64-apple-darwin.tar.gz"
-      sha256 "3a6a760ba3619f00fc27fc25bda5044be2056d80521e68cdc4296f7915162f7d"
+      url "https://github.com/cr0hn/crefy/releases/download/v0.2.1/crefy-v0.2.1-x86_64-apple-darwin.tar.gz"
+      sha256 "ff9b2ea28d03dcecc81f1c62136faf2c0d19df13ee7751c539a20d0310ed06ef"
     end
   end
 

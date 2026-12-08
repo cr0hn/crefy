@@ -25,6 +25,7 @@ As a site grows, those journeys become harder to check by hand. **crefy helps yo
 ## Contents
 
 - [Why crefy?](#why-crefy)
+- [What's new in 0.2.0](#whats-new-in-020)
 - [How crefy compares](#how-crefy-compares)
 - [Install](#install)
 - [Changelog](CHANGELOG.md)
@@ -44,6 +45,16 @@ A large academy might connect each course to related lessons, recommendations, a
 A broken-link checker can tell you whether a destination exists, but that alone does not establish whether a visitor can reach the right destination or become caught in a loop.
 
 crefy helps you look at those journeys as a whole. It shows where paths can go wrong, gives you an example route to investigate, and lets you check the destinations that matter to your site before you publish.
+
+## What's new in 0.2.0
+
+- **Fewer false alarms:** supported `_redirects` rules are resolved before links are checked, and duplicate routes produce a warning instead of stopping the analysis. See [redirects](#redirects) and [duplicate routes](#duplicate-routes).
+- **Quieter flow reports:** exclude shared headers, footers, and other navigation with CSS selectors, and see one finding per distinct cycle with its affected sources. See [shared navigation and flow cycles](#shared-navigation-and-flow-cycles).
+- **Accepted findings:** use a [baseline](#baseline) to record known issues and detect entries that have gone stale.
+- **External destinations:** configure an external checkout or another HTTP(S) URL as a [flow sink](#external-flow-sinks), without a network availability check.
+- **Easier CI configuration:** `--base-url` overrides the configured site URL, and configuration errors can be written to the report with `--output`.
+
+**Upgrade note:** `/x/*` now matches pages below `/x/` but no longer matches `/x/` itself. Review existing flow patterns when upgrading. See the [changelog](CHANGELOG.md) for the full list of changes.
 
 ## How crefy compares
 
