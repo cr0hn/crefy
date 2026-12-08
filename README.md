@@ -121,7 +121,7 @@ crefy dist --config crefy.yaml --human
 crefy --help
 ```
 
-The report has a schema version, page and distinct internal-link counts, and a list of issues. Each issue includes a `code`, `severity` (`error` or `warning`), a `message`, relevant `pages`, and structured `details`. Its possible codes are `broken_link`, `navigation_cycle`, `unreachable_sink`, `flow_dead_end`, `flow_cycle`, and `custom_query`. The format selected by `--human` applies to file output as well.
+The report has a schema version, page and distinct internal-link counts, and a list of issues. Each issue includes a `code`, `severity` (`error` or `warning`), a `message`, relevant `pages`, and structured `details`. Its possible codes are `broken_link`, `navigation_cycle`, `unreachable_sink`, `flow_dead_end`, `flow_cycle`, , `custom_query`, `redirected_link`, `duplicate_route`, `stale_baseline_entry`, and `config_error`. The format selected by `--human` applies to file output as well.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -133,7 +133,7 @@ Errors are written to stderr. Build the site before running crefy.
 
 ## Use in CI/CD
 
-Run crefy after building your site and retain `report.json` as a pipeline artifact, even if the check reports issues. Use your CI system's equivalent of an always-run artifact step; no vendor-specific workflow is required. The report is written for exit codes `0` and `1`; an execution error (`2`) may not produce a report. Use a clean output path so a previous run cannot be mistaken for the current one.
+Run crefy after building your site and retain `report.json` as a pipeline artifact, even if the check reports issues. Use your CI system's equivalent of an always-run artifact step; no vendor-specific workflow is required. The report is written for exit codes `0` and `1`. Configuration errors produce a `config_error` issue with exit code `2` when `--output` is supplied; its page and link counts are zero because analysis is incomplete. Other execution errors may not produce a report. Use a clean output path so a previous run cannot be mistaken for the current one.
 
 For example, this POSIX shell snippet distinguishes a result without errors, error findings and execution errors while preserving the original exit code:
 
@@ -295,3 +295,5 @@ Contributions and issue reports are welcome. When reporting a problem, include a
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Flow patterns must be absolute paths or `*`; sink patterns may also be absolute HTTP(S) URLs. Only a final `*` is supported. Invalid patterns, selectors, configuration and queries produce `config_error` reports when `--output` is supplied.

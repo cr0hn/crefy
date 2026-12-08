@@ -72,3 +72,7 @@ HTTP(S) URLs and prefixes can be terminal sinks. A configured external sink is v
 ## Base URL override
 
 `--base-url` overrides the YAML origin and deployment prefix. A CLI fixture checks staging links and the resulting normalized paths.
+
+## Configuration error reports
+
+Configuration errors produce a `config_error` issue at `--output` and exit 2, with zero counts indicating incomplete analysis. CLI tests cover missing source and sink matches and invalid patterns.

@@ -91,3 +91,5 @@ Duplicate HTML routes emit `duplicate_route` warnings; only the lexicographicall
 `--baseline FILE` reads versioned JSON issue keys and leaves accepted findings in the report without failing the run for them. Missing keys generate `stale_baseline_entry` errors. `--baseline FILE --update-baseline` replaces the file with current keys, explicitly accepting all current findings and removing stale keys. Flow keys include the flow name, flow-cycle keys use the canonical cycle, and custom-query keys include the query name and entire row.
 
 External HTTP(S) sink URLs and trailing-`*` prefixes are terminal nodes for the matching flow. An unlinked external sink is valid but unreachable. They are not checked over the network and do not enter page/link counts or the Cypher graph.
+
+With `--output`, configuration failures produce a `config_error` issue and exit 2; counts are zero because analysis is incomplete. Invalid flow patterns, selectors and queries are configuration errors. Sources accept absolute paths or `*`; sinks also accept absolute HTTP(S) URLs, with at most one trailing `*`.

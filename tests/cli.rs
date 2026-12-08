@@ -397,3 +397,36 @@ fn base_url_cli_overrides_yaml_origin_and_prefix() {
         .any(|i| i["code"] == "broken_link"
             && i["pages"] == serde_json::json!(["/docs/", "/docs/missing/"])));
 }
+
+#[test]
+fn configuration_failures_write_reports_with_exit_two() {
+    let site = tempfile::tempdir().unwrap();
+    fs::write(site.path().join("index.html"), "Home").unwrap();
+    let config = site.path().join("config.yaml");
+    let report_path = site.path().join("report.json");
+    for contents in [
+        "flows:\n  - name: bad\n    sources: ['/missing/']\n    sinks: ['/']\n",
+        "flows:\n  - name: bad\n    sources: ['/']\n    sinks: ['/missing/']\n",
+        "flows:\n  - name: bad\n    sources: ['relative']\n    sinks: ['/']\n",
+        "flows:\n  - name: bad\n    sources: ['/']\n    sinks: ['/foo/*/bar']\n",
+    ] {
+        fs::write(&config, contents).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+            .arg(site.path())
+            .arg("--config")
+            .arg(&config)
+            .arg("--output")
+            .arg(&report_path)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{contents}");
+        let report: serde_json::Value =
+            serde_json::from_slice(&fs::read(&report_path).unwrap()).unwrap();
+        assert!(report["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["code"] == "config_error" && i["severity"] == "error"));
+        fs::remove_file(&report_path).unwrap();
+    }
+}

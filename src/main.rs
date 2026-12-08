@@ -198,6 +198,41 @@ fn apply_baseline(args: &Args, report: &mut Report) -> Result<BTreeSet<BaselineK
     Ok(baseline.entries)
 }
 
+#[derive(Debug)]
+struct ConfigError(String);
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+impl std::error::Error for ConfigError {}
+fn config_error(message: impl Into<String>) -> anyhow::Error {
+    ConfigError(message.into()).into()
+}
+
+fn validate_pattern(pattern: &str, external_allowed: bool) -> Result<()> {
+    if pattern == "*" {
+        return Ok(());
+    }
+    let prefix = pattern.strip_suffix('*').unwrap_or(pattern);
+    if prefix.contains('*') || prefix.is_empty() {
+        return Err(config_error(format!("invalid flow pattern: {pattern}")));
+    }
+    if prefix.starts_with('/') && !prefix.starts_with("//") && !prefix.contains(['?', '#']) {
+        return Ok(());
+    }
+    if external_allowed
+        && Url::parse(prefix).is_ok_and(|url| {
+            matches!(url.scheme(), "http" | "https")
+                && url.host_str().is_some()
+                && url.fragment().is_none()
+        })
+    {
+        return Ok(());
+    }
+    Err(config_error(format!("invalid flow pattern: {pattern}")))
+}
+
 fn page_urls(root: &Path, path: &Path, base: &Url) -> Result<(String, String)> {
     let relative = path.strip_prefix(root)?;
     let mut url = base.clone();
@@ -318,18 +353,33 @@ fn run(args: &Args) -> Result<Report> {
     let config: Config = match &args.config {
         Some(path) => {
             serde_yaml::from_str(&fs::read_to_string(path).context("cannot read config")?)
-                .context("invalid YAML configuration")?
+                .map_err(|error| config_error(format!("invalid YAML configuration: {error}")))?
         }
         None => Config::default(),
     };
+    for flow in &config.flows {
+        if flow.sources.is_empty() || flow.sinks.is_empty() {
+            return Err(config_error(format!(
+                "flow {} must define sources and sinks",
+                flow.name
+            )));
+        }
+        for pattern in &flow.sources {
+            validate_pattern(pattern, false)?;
+        }
+        for pattern in &flow.sinks {
+            validate_pattern(pattern, true)?;
+        }
+    }
     let mut origin = Url::parse(
         args.base_url
             .as_deref()
             .or(config.base_url.as_deref())
             .unwrap_or("https://crefy.invalid/"),
-    )?;
+    )
+    .map_err(|error| config_error(format!("invalid base_url: {error}")))?;
     if !matches!(origin.scheme(), "http" | "https") || origin.host_str().is_none() {
-        bail!("base_url must be an HTTP(S) URL");
+        return Err(config_error("base_url must be an HTTP(S) URL"));
     }
     origin.set_query(None);
     origin.set_fragment(None);
@@ -390,11 +440,12 @@ fn run(args: &Args) -> Result<Report> {
         .iter()
         .map(|value| {
             Selector::parse(value).map_err(|error| {
-                anyhow::anyhow!("invalid ignore_links_in selector {value}: {error}")
+                config_error(format!("invalid ignore_links_in selector {value}: {error}"))
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let redirects = redirects::Redirects::read(&root)?;
+    let redirects =
+        redirects::Redirects::read(&root).map_err(|error| config_error(format!("{error:#}")))?;
     let mut redirected = BTreeSet::new();
     let mut edges = BTreeSet::new();
     let mut analysis_edges = BTreeSet::new();
@@ -517,7 +568,10 @@ fn run(args: &Args) -> Result<Report> {
     }
     for flow in &config.flows {
         if flow.sources.is_empty() || flow.sinks.is_empty() {
-            bail!("flow {} must define sources and sinks", flow.name);
+            return Err(config_error(format!(
+                "flow {} must define sources and sinks",
+                flow.name
+            )));
         }
         let matches = |url: &str, patterns: &[String]| {
             patterns.iter().any(|pattern| matches_pattern(url, pattern))
@@ -556,10 +610,16 @@ fn run(args: &Args) -> Result<Report> {
             .filter(|(u, _)| matches(u, &flow.sources))
             .collect();
         if sources.is_empty() {
-            bail!("flow {} matches no source pages", flow.name);
+            return Err(config_error(format!(
+                "flow {} matches no source pages",
+                flow.name
+            )));
         }
         if sinks.is_empty() && external_patterns.is_empty() {
-            bail!("flow {} matches no sink pages", flow.name);
+            return Err(config_error(format!(
+                "flow {} matches no sink pages",
+                flow.name
+            )));
         }
         let sink_set: BTreeSet<_> = sinks.iter().copied().collect();
         let dead_seeds = graph.node_indices().filter(|n| {
@@ -657,21 +717,31 @@ fn run(args: &Args) -> Result<Report> {
     for query in &config.queries {
         if session
             .statement_writes(&query.cypher, "cypher")
-            .with_context(|| format!("invalid Cypher in query {}", query.name))?
+            .map_err(|error| {
+                config_error(format!("invalid Cypher in query {}: {error}", query.name))
+            })?
         {
-            bail!("query {} must be read-only", query.name);
+            return Err(config_error(format!(
+                "query {} must be read-only",
+                query.name
+            )));
         }
         let result = session
             .execute_language(&query.cypher, "cypher", None)
-            .with_context(|| format!("failed Cypher query {}", query.name))?;
+            .map_err(|error| {
+                config_error(format!("failed Cypher query {}: {error}", query.name))
+            })?;
         if result.columns.is_empty() {
-            bail!("query {} must return columns", query.name);
+            return Err(config_error(format!(
+                "query {} must return columns",
+                query.name
+            )));
         }
         if result.columns.iter().collect::<BTreeSet<_>>().len() != result.columns.len() {
-            bail!(
+            return Err(config_error(format!(
                 "query {} returns duplicate column names; use unique aliases",
                 query.name
-            );
+            )));
         }
         for row in result.rows() {
             let mut values = serde_json::Map::new();
@@ -734,6 +804,33 @@ fn main() {
         Ok(false) => {}
         Ok(true) => std::process::exit(1),
         Err(e) => {
+            if let (Some(path), Some(error)) = (&args.output, e.downcast_ref::<ConfigError>()) {
+                let report = Report {
+                    schema_version: 1,
+                    pages: 0,
+                    links: 0,
+                    issues: vec![issue(
+                        "config_error",
+                        error.to_string(),
+                        vec![],
+                        serde_json::json!({"error": error.to_string()}),
+                    )],
+                };
+                let output = if args.human {
+                    format!(
+                        "0 pages, 0 links, 1 issues\n\n[error] [config_error] {}\n",
+                        error
+                    )
+                } else {
+                    format!(
+                        "{}\n",
+                        serde_json::to_string_pretty(&report).expect("report is serializable")
+                    )
+                };
+                if let Err(write_error) = fs::write(path, output) {
+                    eprintln!("crefy: cannot write report: {write_error}");
+                }
+            }
             eprintln!("crefy: {e:#}");
             std::process::exit(2);
         }
@@ -768,5 +865,20 @@ mod verification {
             || (pattern_index == 0 && path_index == 0)
             || (pattern_index == 1 && path_index != 0);
         assert_eq!(matches_pattern(path, pattern), expected);
+    }
+}
+
+#[cfg(test)]
+mod pattern_tests {
+    use super::validate_pattern;
+    #[test]
+    fn validates_flow_patterns() {
+        for valid in ["*", "/", "/x/*", "https://example.com/buy/*"] {
+            assert!(validate_pattern(valid, true).is_ok(), "{valid}");
+        }
+        for invalid in ["", "relative", "/x/*/y", "ftp://example.com/", "https://"] {
+            assert!(validate_pattern(invalid, true).is_err(), "{invalid}");
+        }
+        assert!(validate_pattern("https://example.com/", false).is_err());
     }
 }
