@@ -199,7 +199,13 @@ Flow checks treat matching sinks as absorbing destinations: a path is considered
 
 - **Broken links:** an internal page link points to a normalized path with no corresponding generated HTML page. The issue includes the source and missing target. Repeated links between the same source and target are deduplicated.
 - **Navigation cycles:** a group of mutually reachable pages, or a page linking to itself. An issue describes the group, not every possible cycle within it. A cycle can have exits and does not by itself mean that visitors are trapped.
-- **Flow problems:** a configured source cannot reach a sink (`unreachable_sink`), or it can follow an internal path to a non-sink dead end (`flow_dead_end`) or a cycle before reaching a sink (`flow_cycle`). Flow issues include the flow name and, for dead ends and cycles, a witness path.
+- **Flow problems:** a configured source cannot reach a sink (`unreachable_sink`), or it can follow an internal path to a non-sink dead end (`flow_dead_end`) or a cycle before reaching a sink (`flow_cycle`). Flow issues include the flow name and, for dead ends and cycles, a witness path. Flow cycles also list all affected sources.
+
+## Shared navigation and flow cycles
+
+Use `ignore_links_in: [header, footer, nav, "[data-crefy-ignore]"]` to exclude links inside elements matching these CSS selectors from navigation-cycle and flow analysis. Broken links are still checked, and custom Cypher queries still see the links. Invalid selectors are configuration errors. If the same source and destination also occur outside ignored elements, that edge remains in the analysis graph.
+
+Each `flow_cycle` describes one distinct elementary directed cycle and includes `details.sources`, the sorted source pages that can reach it before a sink. `details.path` is a witness for the first source; `details.cycle` is the cycle. A source may appear in several cycle issues. The number of elementary cycles can grow exponentially in dense graphs, so cycle analysis can be expensive; use selectors or disable `checks.flow_cycles` when appropriate.
 
 ## Redirects
 

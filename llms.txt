@@ -79,3 +79,7 @@ make check
 ```
 
 Kani is an additional bounded model checker; it does not replace ordinary tests. After installing `kani-verifier` and running `cargo kani setup`, use `cargo kani`. The harnesses cover selected flow patterns and the reverse-reachability core on all directed two-node graphs and absorbing sets; they do not prove the full graph analysis or application.
+
+## Shared navigation
+
+`ignore_links_in` is a list of CSS selectors. Links inside matching elements are excluded from cycle and flow analysis but remain subject to broken-link checks and remain in the Cypher graph. `flow_cycle` reports one elementary directed cycle per flow with sorted `details.sources`, and a witness path for the first source. Sources may reach multiple cycles; the number of cycles can grow exponentially in dense graphs.

@@ -115,3 +115,95 @@ fn redirected_links_are_off_by_default_and_unsupported_status_is_rejected() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("unsupported _redirects rule"));
 }
+
+#[test]
+fn ignores_selected_navigation_but_checks_its_broken_links_and_groups_cycles() {
+    let site = tempfile::tempdir().unwrap();
+    for page in ["a", "b", "source", "sink"] {
+        fs::create_dir(site.path().join(page)).unwrap();
+    }
+    fs::write(
+        site.path().join("index.html"),
+        "<header><a href='/a/'>A</a><a href='/missing/'>Missing</a></header><a href='/a/'>A</a>",
+    )
+    .unwrap();
+    fs::write(site.path().join("source/index.html"), "<a href='/a/'>A</a>").unwrap();
+    fs::write(
+        site.path().join("a/index.html"),
+        "<a href='/b/'>B</a><nav><a href='/'>Home</a></nav>",
+    )
+    .unwrap();
+    fs::write(site.path().join("b/index.html"), "<a href='/a/'>A</a>").unwrap();
+    fs::write(site.path().join("sink/index.html"), "Sink").unwrap();
+    let config = site.path().join("config.yaml");
+    fs::write(&config, "ignore_links_in: [header, nav]\nflows:\n  - name: journey\n    sources: ['/', '/source/']\n    sinks: ['/sink/']\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let issues = report["issues"].as_array().unwrap();
+    assert!(issues
+        .iter()
+        .any(|i| i["code"] == "broken_link" && i["pages"][1] == "/missing/"));
+    let cycles: Vec<_> = issues
+        .iter()
+        .filter(|i| i["code"] == "flow_cycle")
+        .collect();
+    assert_eq!(cycles.len(), 1, "{cycles:?}");
+    assert_eq!(
+        cycles[0]["details"]["sources"],
+        serde_json::json!(["/", "/source/"])
+    );
+    let nav: Vec<_> = issues
+        .iter()
+        .filter(|i| i["code"] == "navigation_cycle")
+        .collect();
+    assert_eq!(nav.len(), 1);
+    assert_eq!(nav[0]["pages"], serde_json::json!(["/a/", "/b/"]));
+}
+
+#[test]
+fn groups_distinct_cycles_in_the_same_component_separately() {
+    let site = tempfile::tempdir().unwrap();
+    for page in ["a", "b", "c", "sink"] {
+        fs::create_dir(site.path().join(page)).unwrap();
+    }
+    fs::write(site.path().join("index.html"), "<a href='/a/'>A</a>").unwrap();
+    fs::write(
+        site.path().join("a/index.html"),
+        "<a href='/b/'>B</a><a href='/c/'>C</a>",
+    )
+    .unwrap();
+    fs::write(site.path().join("b/index.html"), "<a href='/a/'>A</a>").unwrap();
+    fs::write(site.path().join("c/index.html"), "<a href='/a/'>A</a>").unwrap();
+    fs::write(site.path().join("sink/index.html"), "Sink").unwrap();
+    let config = site.path().join("config.yaml");
+    fs::write(
+        &config,
+        "flows:\n  - name: journey\n    sources: ['/']\n    sinks: ['/sink/']\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let cycles: Vec<_> = report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["code"] == "flow_cycle")
+        .collect();
+    assert_eq!(cycles.len(), 2, "{cycles:?}");
+}

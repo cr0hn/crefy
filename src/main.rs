@@ -1,3 +1,4 @@
+mod cycles;
 mod reachability;
 mod redirects;
 
@@ -10,7 +11,7 @@ use petgraph::{
     visit::EdgeRef,
     Direction,
 };
-use scraper::{Html, Selector};
+use scraper::{ElementRef, Html, Selector};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -41,6 +42,7 @@ struct Args {
 struct Config {
     /// Public site origin, used to identify same-origin absolute links.
     base_url: Option<String>,
+    ignore_links_in: Vec<String>,
     checks: Checks,
     flows: Vec<Flow>,
     queries: Vec<Query>,
@@ -191,39 +193,6 @@ fn witness_path(next: &[Option<NodeIndex>], source: NodeIndex) -> Vec<NodeIndex>
     path
 }
 
-fn cycle_path(
-    graph: &DiGraph<String, ()>,
-    start: NodeIndex,
-    component: &BTreeSet<NodeIndex>,
-) -> Vec<NodeIndex> {
-    let mut parent = vec![None; graph.node_count()];
-    let mut queue = VecDeque::from([start]);
-    parent[start.index()] = Some(start);
-    while let Some(node) = queue.pop_front() {
-        for neighbor in graph.neighbors_directed(node, Direction::Outgoing) {
-            if !component.contains(&neighbor) {
-                continue;
-            }
-            if neighbor == start {
-                let mut path = vec![node];
-                let mut cursor = node;
-                while cursor != start {
-                    cursor = parent[cursor.index()].expect("visited cycle node has a parent");
-                    path.push(cursor);
-                }
-                path.reverse();
-                path.push(start);
-                return path;
-            }
-            if parent[neighbor.index()].is_none() {
-                parent[neighbor.index()] = Some(node);
-                queue.push_back(neighbor);
-            }
-        }
-    }
-    unreachable!("strongly connected cycle has a return path")
-}
-
 fn value_to_json(value: &Value) -> Result<serde_json::Value> {
     Ok(match value {
         Value::Null => serde_json::Value::Null,
@@ -303,9 +272,19 @@ fn run(args: &Args) -> Result<Report> {
         .collect();
     let selector = Selector::parse("a[href], area[href]")
         .map_err(|e| anyhow::anyhow!("invalid selector: {e}"))?;
+    let ignore_selectors = config
+        .ignore_links_in
+        .iter()
+        .map(|value| {
+            Selector::parse(value).map_err(|error| {
+                anyhow::anyhow!("invalid ignore_links_in selector {value}: {error}")
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
     let redirects = redirects::Redirects::read(&root)?;
     let mut redirected = BTreeSet::new();
     let mut edges = BTreeSet::new();
+    let mut analysis_edges = BTreeSet::new();
     let mut missing = BTreeSet::new();
     for (source, (file, file_url)) in &files {
         let html = fs::read_to_string(file)
@@ -355,13 +334,21 @@ fn run(args: &Args) -> Result<Report> {
                 if was_redirected && !nodes.contains_key(&original_path) {
                     redirected.insert((source.clone(), original_path, target.clone()));
                 }
+                let ignored = el.ancestors().filter_map(ElementRef::wrap).any(|ancestor| {
+                    ignore_selectors
+                        .iter()
+                        .any(|selector| selector.matches(&ancestor))
+                });
+                if !ignored {
+                    analysis_edges.insert((source.clone(), target.clone()));
+                }
                 edges.insert((source.clone(), target));
             } else {
                 missing.insert((source.clone(), target));
             }
         }
     }
-    for (source, target) in &edges {
+    for (source, target) in &analysis_edges {
         graph.add_edge(nodes[source], nodes[target], ());
     }
     let mut issues = Vec::new();
@@ -425,37 +412,6 @@ fn run(args: &Args) -> Result<Report> {
             bail!("flow {} matches no sink pages", flow.name);
         }
         let sink_set: BTreeSet<_> = sinks.iter().copied().collect();
-        let mut without_sinks = DiGraph::<NodeIndex, ()>::new();
-        let mut mapped = BTreeMap::new();
-        for node in graph.node_indices().filter(|n| !sink_set.contains(n)) {
-            mapped.insert(node, without_sinks.add_node(node));
-        }
-        for edge in graph.edge_references() {
-            if let (Some(source), Some(target)) =
-                (mapped.get(&edge.source()), mapped.get(&edge.target()))
-            {
-                without_sinks.add_edge(*source, *target, ());
-            }
-        }
-        let mut cycle_components = Vec::new();
-        let mut component_for = vec![None; graph.node_count()];
-        for component in kosaraju_scc(&without_sinks) {
-            if component.len() > 1
-                || without_sinks
-                    .find_edge(component[0], component[0])
-                    .is_some()
-            {
-                let members: BTreeSet<_> = component.iter().map(|n| without_sinks[*n]).collect();
-                let id = cycle_components.len();
-                for node in &members {
-                    component_for[node.index()] = Some(id);
-                }
-                cycle_components.push(members);
-            }
-        }
-        let cycle_seeds = graph
-            .node_indices()
-            .filter(|n| component_for[n.index()].is_some());
         let dead_seeds = graph.node_indices().filter(|n| {
             !sink_set.contains(n)
                 && graph
@@ -463,7 +419,6 @@ fn run(args: &Args) -> Result<Report> {
                     .next()
                     .is_none()
         });
-        let to_cycle = reverse_paths(&graph, &sink_set, cycle_seeds);
         let to_dead_end = reverse_paths(&graph, &sink_set, dead_seeds);
         let mut reachable: BTreeSet<_> = sinks.iter().map(|n| n.index()).collect();
         let mut queue: VecDeque<_> = sinks.into_iter().collect();
@@ -475,17 +430,17 @@ fn run(args: &Args) -> Result<Report> {
                 }
             }
         }
-        for (url, node) in sources {
+        for (url, node) in &sources {
             if !reachable.contains(&node.index()) {
                 issues.push(issue(
                     "unreachable_sink",
                     format!("Flow {}: {url} cannot reach any configured sink", flow.name),
-                    vec![url.clone()],
+                    vec![url.to_string()],
                     serde_json::json!({"flow": flow.name, "sinks": flow.sinks}),
                 ));
             }
             if to_dead_end[node.index()].is_some() {
-                let path: Vec<_> = witness_path(&to_dead_end, *node)
+                let path: Vec<_> = witness_path(&to_dead_end, **node)
                     .iter()
                     .map(|n| graph[*n].clone())
                     .collect();
@@ -499,20 +454,30 @@ fn run(args: &Args) -> Result<Report> {
                     serde_json::json!({"flow": flow.name, "path": path}),
                 ));
             }
-            if to_cycle[node.index()].is_some() && config.checks.flow_cycles != CheckLevel::Off {
-                let route = witness_path(&to_cycle, *node);
-                let entry = *route.last().expect("witness includes source");
-                let component = component_for[entry.index()].expect("witness ends at a cycle");
-                let cycle: Vec<_> = cycle_path(&graph, entry, &cycle_components[component])
+        }
+        if config.checks.flow_cycles != CheckLevel::Off {
+            for cycle_nodes in cycles::elementary(&graph, &sink_set) {
+                let to_cycle = reverse_paths(&graph, &sink_set, cycle_nodes.iter().copied());
+                let affected: Vec<_> = sources
                     .iter()
-                    .map(|n| graph[*n].clone())
+                    .filter(|(_, node)| to_cycle[node.index()].is_some())
                     .collect();
+                if affected.is_empty() {
+                    continue;
+                }
+                let route = witness_path(&to_cycle, *affected[0].1);
                 let path: Vec<_> = route.iter().map(|n| graph[*n].clone()).collect();
+                let cycle: Vec<_> = cycle_nodes.iter().map(|n| graph[*n].clone()).collect();
+                let source_urls: Vec<_> = affected.iter().map(|(url, _)| (*url).clone()).collect();
                 let mut finding = issue(
                     "flow_cycle",
-                    format!("Flow {}: {url} can loop without reaching a sink", flow.name),
+                    format!(
+                        "Flow {}: {} sources can reach a cycle",
+                        flow.name,
+                        source_urls.len()
+                    ),
                     path.clone(),
-                    serde_json::json!({"flow": flow.name, "path": path, "cycle": cycle}),
+                    serde_json::json!({"flow": flow.name, "path": path, "cycle": cycle, "sources": source_urls}),
                 );
                 finding.severity = config.checks.flow_cycles;
                 issues.push(finding);
