@@ -121,7 +121,7 @@ crefy dist --config crefy.yaml --human
 crefy --help
 ```
 
-The report has a schema version, page and distinct internal-link counts, and a list of issues. Each issue includes a `code`, `severity` (`error` or `warning`), a `message`, relevant `pages`, and structured `details`. Its possible codes are `broken_link`, `navigation_cycle`, `unreachable_sink`, `flow_dead_end`, `flow_cycle`, , `custom_query`, `redirected_link`, `duplicate_route`, `stale_baseline_entry`, and `config_error`. The format selected by `--human` applies to file output as well.
+The report has a schema version, page and distinct internal-link counts, and a list of issues. Each issue includes a `code`, `severity` (`error` or `warning`), a `message`, relevant `pages`, and structured `details`. Its possible codes are `broken_link`, `navigation_cycle`, `unreachable_sink`, `flow_dead_end`, `flow_cycle`, `custom_query`, `redirected_link`, `duplicate_route`, `stale_baseline_entry`, and `config_error`. The format selected by `--human` applies to file output as well.
 
 | Exit code | Meaning |
 | --- | --- |
