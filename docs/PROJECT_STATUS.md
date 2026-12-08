@@ -14,7 +14,7 @@ The intended interface is a fast, portable Rust CLI that can run locally or in a
 - Analysis must not make network requests. Absolute links to the same origin can only be recognized when `base_url` is configured; without it those links may be treated as external.
 - Grafeo is the requested embedded, in-memory graph database and Cypher the requested query language. The current build uses Grafeo 0.6.3 with its Cypher feature and uses petgraph for built-in algorithms. Rust 1.100 or newer is required by the current dependency set.
 - A `base_url` can specify a deployment prefix, such as `https://example.com/docs/`; normalized page URLs and flow patterns include that prefix, and same-origin links outside the prefix are excluded. Regression tests cover the previously reproduced missing-page error under a prefix.
-- A configured sink is absorbing for flow analysis: paths stop at the first matching sink. At least one successful route is not sufficient to prove every route reaches a sink. Built-in checks can flag unreachable sinks, reachable non-sink dead ends, and cycles before a sink. Only existing internal page links are traversed; broken links are separate issues and external links are excluded.
+- A configured sink is absorbing for flow analysis: paths stop at the first matching sink. At least one successful route is not sufficient to prove every route reaches a sink. Built-in checks can flag unreachable sinks, reachable non-sink dead ends, and cycles before a sink. Existing internal links and links to external sinks are traversed; broken links are separate issues and unrelated external links are excluded.
 - Same-page links with a fragment do not create navigation self-loops, including absolute URLs; a link to a different page with a fragment still connects to that page. Regression tests cover the previous false positive and `<base>` behavior.
 - Built-in checks are implemented in Rust using petgraph; Cypher applies to configured custom queries.
 - A cycle need not trap visitors: it may have an exit. Flow-cycle reports and navigation-cycle reports should not claim otherwise. Cycle checks default to `error`; YAML can set `checks.navigation_cycles` and `checks.flow_cycles` independently to `warning` or `off` without changing the graph. Reports include severity, and warning-only runs exit `0`.
@@ -64,3 +64,7 @@ Duplicate normalized routes emit a warning and use the lexicographically first U
 ## Baseline
 
 `--baseline` compares stable issue keys and fails on new errors or stale entries; accepted findings remain in the report. `--update-baseline` explicitly replaces the selected baseline with current keys. Custom-query keys include their name and entire row; flow cycle keys include the flow name and canonical cycle. CLI tests cover updates, stale and new issues, and distinct query rows.
+
+## External flow sinks
+
+HTTP(S) URLs and prefixes can be terminal sinks. A configured external sink is valid even with no matching link, yielding unreachable sources. Matching is local and no availability check is performed. CLI fixtures cover exact, prefix and unlinked sinks.

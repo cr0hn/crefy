@@ -308,3 +308,59 @@ fn baseline_distinguishes_custom_query_rows() {
         .any(|i| i["code"] == "stale_baseline_entry"
             && i["details"]["key"]["code"] == "custom_query"));
 }
+
+#[test]
+fn external_urls_and_prefixes_are_terminal_flow_sinks() {
+    let site = tempfile::tempdir().unwrap();
+    fs::write(site.path().join("index.html"), "<a href='https://app.example.com/buy/order'>Buy</a><a href='https://outside.example.com/'>Other</a>").unwrap();
+    let config = site.path().join("config.yaml");
+    fs::write(&config, "flows:\n  - name: purchase\n    sources: ['/']\n    sinks: ['https://app.example.com/buy/*']\n").unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_crefy"))
+            .arg(site.path())
+            .arg("--config")
+            .arg(&config)
+            .output()
+            .unwrap()
+    };
+    let result = run();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["pages"], 1);
+    assert!(report["issues"].as_array().unwrap().is_empty());
+    fs::write(&config, "flows:\n  - name: purchase\n    sources: ['/']\n    sinks: ['https://app.example.com/buy/order']\n").unwrap();
+    assert!(run().status.success());
+}
+
+#[test]
+fn unlinked_external_sink_is_unreachable_and_other_flows_ignore_it() {
+    let site = tempfile::tempdir().unwrap();
+    fs::create_dir(site.path().join("done")).unwrap();
+    fs::write(
+        site.path().join("index.html"),
+        "<a href='/done/'>Done</a><a href='https://app.example.com/a'>A</a>",
+    )
+    .unwrap();
+    fs::write(site.path().join("done/index.html"), "Done").unwrap();
+    let config = site.path().join("config.yaml");
+    fs::write(&config, "flows:\n  - name: unmatched\n    sources: ['/']\n    sinks: ['https://app.example.com/b/*']\n  - name: internal\n    sources: ['/']\n    sinks: ['/done/']\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let issues = report["issues"].as_array().unwrap();
+    assert!(issues
+        .iter()
+        .any(|i| i["code"] == "unreachable_sink" && i["details"]["flow"] == "unmatched"));
+    assert!(!issues
+        .iter()
+        .any(|i| i["code"] == "flow_dead_end" && i["details"]["flow"] == "internal"));
+}

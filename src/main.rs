@@ -395,6 +395,7 @@ fn run(args: &Args) -> Result<Report> {
     let mut redirected = BTreeSet::new();
     let mut edges = BTreeSet::new();
     let mut analysis_edges = BTreeSet::new();
+    let mut external_edges = BTreeSet::new();
     let mut missing = BTreeSet::new();
     for (source, (file, file_url)) in &files {
         let html = fs::read_to_string(file)
@@ -417,7 +418,20 @@ fn run(args: &Args) -> Result<Report> {
             let Ok(target) = page_base.join(href) else {
                 continue;
             };
-            if target.origin() != origin.origin() || !is_page_path(target.path()) {
+            let ignored = el.ancestors().filter_map(ElementRef::wrap).any(|ancestor| {
+                ignore_selectors
+                    .iter()
+                    .any(|selector| selector.matches(&ancestor))
+            });
+            if target.origin() != origin.origin() {
+                if !ignored && matches!(target.scheme(), "http" | "https") {
+                    let mut external = target.clone();
+                    external.set_fragment(None);
+                    external_edges.insert((source.clone(), external.to_string()));
+                }
+                continue;
+            }
+            if !is_page_path(target.path()) {
                 continue;
             }
             let base_path = origin.path();
@@ -433,6 +447,11 @@ fn run(args: &Args) -> Result<Report> {
                 if was_redirected && !nodes.contains_key(&original_path) {
                     redirected.insert((source.clone(), original_path, target.to_string()));
                 }
+                if !ignored && matches!(target.scheme(), "http" | "https") {
+                    let mut external = target.clone();
+                    external.set_fragment(None);
+                    external_edges.insert((source.clone(), external.to_string()));
+                }
                 continue;
             }
             let target_path = normalize_path(target.path());
@@ -444,11 +463,6 @@ fn run(args: &Args) -> Result<Report> {
                 if was_redirected && !nodes.contains_key(&original_path) {
                     redirected.insert((source.clone(), original_path, target.clone()));
                 }
-                let ignored = el.ancestors().filter_map(ElementRef::wrap).any(|ancestor| {
-                    ignore_selectors
-                        .iter()
-                        .any(|selector| selector.matches(&ancestor))
-                });
                 if !ignored {
                     analysis_edges.insert((source.clone(), target.clone()));
                 }
@@ -505,11 +519,35 @@ fn run(args: &Args) -> Result<Report> {
         let matches = |url: &str, patterns: &[String]| {
             patterns.iter().any(|pattern| matches_pattern(url, pattern))
         };
-        let sinks: Vec<_> = nodes
+        let mut graph = graph.clone();
+        let external_patterns: Vec<_> = flow
+            .sinks
+            .iter()
+            .filter(|pattern| {
+                let url = pattern.strip_suffix('*').unwrap_or(pattern);
+                Url::parse(url).is_ok_and(|url| {
+                    matches!(url.scheme(), "http" | "https") && url.host_str().is_some()
+                })
+            })
+            .collect();
+        let mut external_nodes = BTreeMap::new();
+        for (source, target) in &external_edges {
+            if external_patterns
+                .iter()
+                .any(|pattern| matches_pattern(target, pattern))
+            {
+                let node = *external_nodes
+                    .entry(target.clone())
+                    .or_insert_with(|| graph.add_node(target.clone()));
+                graph.add_edge(nodes[source], node, ());
+            }
+        }
+        let mut sinks: Vec<_> = nodes
             .iter()
             .filter(|(u, _)| matches(u, &flow.sinks))
             .map(|(_, n)| *n)
             .collect();
+        sinks.extend(external_nodes.values().copied());
         let sources: Vec<_> = nodes
             .iter()
             .filter(|(u, _)| matches(u, &flow.sources))
@@ -517,7 +555,7 @@ fn run(args: &Args) -> Result<Report> {
         if sources.is_empty() {
             bail!("flow {} matches no source pages", flow.name);
         }
-        if sinks.is_empty() {
+        if sinks.is_empty() && external_patterns.is_empty() {
             bail!("flow {} matches no sink pages", flow.name);
         }
         let sink_set: BTreeSet<_> = sinks.iter().copied().collect();

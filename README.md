@@ -179,7 +179,7 @@ queries:
 
 `base_url` must be an HTTP(S) URL. Use your site's public URL when its HTML contains absolute links to the same site. For a site deployed below a URL prefix, include that prefix, for example `https://example.com/docs/`: page URLs, source and sink patterns, and query results then include `/docs/`. Same-origin links outside that prefix are outside the analyzed site. The placeholder origin used when this option is omitted cannot identify absolute links to your site as internal.
 
-Flow patterns match normalized page paths exactly, or by prefix if they end in `*`. For example, `/courses/*` matches `/courses/rust/`, while `/purchase/` matches that path exactly. A flow needs at least one source pattern and one sink pattern, and each set must match at least one existing page; otherwise analysis fails with an error. A page may be both a source and a sink.
+Flow patterns match normalized page paths exactly, or by prefix if they end in `*`. For example, `/courses/*` matches `/courses/rust/`, while `/purchase/` matches that path exactly. A flow needs at least one source pattern and one sink pattern, sources must match an existing page, and sinks must either match an existing page or include a valid external URL pattern; otherwise analysis fails with an error. A page may be both a source and a sink.
 
 ### Reduce cycle noise in CI
 
@@ -193,7 +193,7 @@ checks:
 
 Each setting accepts `error` (the default), `warning` or `off`. Warnings remain in both JSON and human reports but do not cause exit code `1`; `off` suppresses that category of issue. These controls affect reporting only: they do not remove graph links or change reachability and Cypher queries. Broken links, unreachable sinks, dead ends, and custom-query results remain errors. A warning-only report exits `0`; inspect its `issues` array if warnings matter to your pipeline.
 
-Flow checks treat matching sinks as absorbing destinations: a path is considered complete when it first reaches a sink. For each source, Crefy reports a `flow_dead_end` when an internal path reaches a non-sink page with no internal outgoing links, and a `flow_cycle` when a cycle can be reached before a sink. These issues include an example path; cycle details also include a closed cycle. Such issues can occur even when an alternative path reaches a sink. An `unreachable_sink` issue additionally identifies a source with no path to any matching sink. Only existing internal page links are included in these checks; external links and broken links are excluded, with broken links reported separately.
+Flow checks treat matching sinks as absorbing destinations: a path is considered complete when it first reaches a sink. For each source, Crefy reports a `flow_dead_end` when an internal path reaches a non-sink page with no internal outgoing links, and a `flow_cycle` when a cycle can be reached before a sink. These issues include an example path; cycle details also include a closed cycle. Such issues can occur even when an alternative path reaches a sink. An `unreachable_sink` issue additionally identifies a source with no path to any matching sink. Existing internal links and links to matching external sinks are included in these checks; other external links and broken links are excluded, with broken links reported separately.
 
 ## What crefy detects
 
@@ -206,6 +206,10 @@ Flow checks treat matching sinks as absorbing destinations: a path is considered
 Use `ignore_links_in: [header, footer, nav, "[data-crefy-ignore]"]` to exclude links inside elements matching these CSS selectors from navigation-cycle and flow analysis. Broken links are still checked, and custom Cypher queries still see the links. Invalid selectors are configuration errors. If the same source and destination also occur outside ignored elements, that edge remains in the analysis graph.
 
 Each `flow_cycle` describes one distinct elementary directed cycle and includes `details.sources`, the sorted source pages that can reach it before a sink. `details.path` is a witness for the first source; `details.cycle` is the cycle. A source may appear in several cycle issues. The number of elementary cycles can grow exponentially in dense graphs, so cycle analysis can be expensive; use selectors or disable `checks.flow_cycles` when appropriate.
+
+## External flow sinks
+
+Flow sinks can be absolute HTTP(S) URLs or prefixes ending in `*`, such as `https://app.example.com/buy/*`. Matching outbound links lead to terminal nodes for that flow; no network request checks them. An external sink is valid even when no link matches it, in which case affected sources cannot reach it. Other external links remain excluded from that flow. External terminal nodes are not included in the page/link counts or the Cypher graph. Fragments are ignored; query strings participate in matching.
 
 ## Baseline
 
@@ -252,7 +256,7 @@ This duplicates the built-in broken-link check and is intended as a minimal quer
 
 Crefy is a Rust CLI that builds an in-memory navigation graph from generated HTML. It runs locally without crawling or network requests during analysis, and it needs no database server.
 
-Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. Except for supported `_redirects` rules, it does not model server rewrites, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Same-page links with fragments are ignored; links with fragments to another page still connect to that page. Sites with custom URL mappings may need additional support.
+Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins except configured external flow sinks, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. Except for supported `_redirects` rules, it does not model server rewrites, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Same-page links with fragments are ignored; links with fragments to another page still connect to that page. Sites with custom URL mappings may need additional support.
 
 ## Development and contributions
 

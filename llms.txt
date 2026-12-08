@@ -46,7 +46,7 @@ queries:
       RETURN p.url AS url
 ```
 
-`base_url` is optional and identifies the site's origin for absolute same-origin URLs. A deployment prefix such as `https://example.com/docs/` is included in normalized page paths, flow patterns, and query results; same-origin links outside that prefix are excluded. Flow patterns match normalized paths exactly, or by prefix when ending in `*`; each source and sink set must match at least one existing page. Sinks are absorbing: a path is considered complete when it first reaches a sink. A source may be a sink.
+`base_url` is optional and identifies the site's origin for absolute same-origin URLs. A deployment prefix such as `https://example.com/docs/` is included in normalized page paths, flow patterns, and query results; same-origin links outside that prefix are excluded. Flow patterns match normalized paths exactly, or by prefix when ending in `*`; sources must match an existing page; sinks must match an existing page or include a valid external URL pattern. Sinks are absorbing: a path is considered complete when it first reaches a sink. A source may be a sink.
 
 Cycle checks support optional reporting levels:
 
@@ -58,7 +58,7 @@ checks:
 
 Each accepts `error` (default), `warning`, or `off`. Warnings remain in reports but do not cause exit code `1`; `off` omits that issue category. The controls do not remove graph edges or change reachability or custom Cypher queries. Broken links, unreachable sinks, dead ends, and custom-query results remain errors.
 
-Without configuration Crefy checks broken links and cycles. Flow rules detect a source that cannot reach a sink (`unreachable_sink`), an internal route to a non-sink leaf (`flow_dead_end`), and a cycle reachable before a sink (`flow_cycle`). The latter two include witness paths; a cycle can be reported even if it has an exit to a sink. `navigation_cycle` describes mutually reachable pages and does not by itself prove a visitor is trapped. `broken_link` identifies a source and nonexistent target. External and broken links are excluded from flow traversal, with broken links reported separately.
+Without configuration Crefy checks broken links and cycles. Flow rules detect a source that cannot reach a sink (`unreachable_sink`), an internal route to a non-sink leaf (`flow_dead_end`), and a cycle reachable before a sink (`flow_cycle`). The latter two include witness paths; a cycle can be reported even if it has an exit to a sink. `navigation_cycle` describes mutually reachable pages and does not by itself prove a visitor is trapped. `broken_link` identifies a source and nonexistent target. External links not matching the flow sinks and broken links are excluded from flow traversal, with broken links reported separately.
 
 ## Cypher graph model
 
@@ -68,7 +68,7 @@ A configured `cypher` query must be read-only. Each returned row is a `custom_qu
 
 ## Scope and limitations
 
-Crefy analyzes local generated HTML rather than source templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and non-HTML assets. Inputs must be UTF-8. `index.html` and `.html` pages are normalized to trailing-slash routes. Root `_redirects` rules support 3xx redirects, an optional status, one `*`/`:splat` capture, first-match ordering and chains (maximum 100 steps); other statuses, conditions and named placeholders are unsupported. `checks.redirected_links` defaults to `off` and accepts `warning` or `error`. Redirects to missing internal pages remain broken. It does not otherwise model server rewrites, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Same-page fragment links are ignored; links with fragments to another page connect to that page. Custom URL mappings may require additional support. See [benchmarks and platform checks](docs/BENCHMARKS.md) for limited measured workloads and platform results; other configurations remain unverified.
+Crefy analyzes local generated HTML rather than source templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins except configured external flow sinks, fragments, and non-HTML assets. Inputs must be UTF-8. `index.html` and `.html` pages are normalized to trailing-slash routes. Root `_redirects` rules support 3xx redirects, an optional status, one `*`/`:splat` capture, first-match ordering and chains (maximum 100 steps); other statuses, conditions and named placeholders are unsupported. `checks.redirected_links` defaults to `off` and accepts `warning` or `error`. Redirects to missing internal pages remain broken. It does not otherwise model server rewrites, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Same-page fragment links are ignored; links with fragments to another page connect to that page. Custom URL mappings may require additional support. See [benchmarks and platform checks](docs/BENCHMARKS.md) for limited measured workloads and platform results; other configurations remain unverified.
 
 ## Development
 
@@ -89,3 +89,5 @@ Duplicate HTML routes emit `duplicate_route` warnings; only the lexicographicall
 ## Baselines
 
 `--baseline FILE` reads versioned JSON issue keys and leaves accepted findings in the report without failing the run for them. Missing keys generate `stale_baseline_entry` errors. `--baseline FILE --update-baseline` replaces the file with current keys, explicitly accepting all current findings and removing stale keys. Flow keys include the flow name, flow-cycle keys use the canonical cycle, and custom-query keys include the query name and entire row.
+
+External HTTP(S) sink URLs and trailing-`*` prefixes are terminal nodes for the matching flow. An unlinked external sink is valid but unreachable. They are not checked over the network and do not enter page/link counts or the Cypher graph.
