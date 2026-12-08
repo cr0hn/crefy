@@ -237,3 +237,74 @@ fn duplicate_routes_warn_and_keep_lexicographically_first_file() {
     assert!(issues.iter().any(|i| i["code"] == "broken_link"
         && i["pages"] == serde_json::json!(["/en/404/", "/missing/"])));
 }
+
+#[test]
+fn baseline_accepts_known_issues_fails_new_and_stale_entries_and_updates() {
+    let site = tempfile::tempdir().unwrap();
+    let index = site.path().join("index.html");
+    let baseline = site.path().join("baseline.json");
+    fs::write(&index, "<a href='/old/'>Old</a>").unwrap();
+    let run = |update: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_crefy"));
+        cmd.arg(site.path()).arg("--baseline").arg(&baseline);
+        if update {
+            cmd.arg("--update-baseline");
+        }
+        cmd.output().unwrap()
+    };
+    assert!(run(true).status.success());
+    let known = run(false);
+    assert!(known.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&known.stdout).unwrap();
+    assert!(report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["code"] == "broken_link"));
+    fs::write(&index, "<a href='/new/'>New</a>").unwrap();
+    let changed = run(false);
+    assert_eq!(changed.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&changed.stdout).unwrap();
+    assert!(report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["code"] == "stale_baseline_entry"));
+    assert!(run(true).status.success());
+    assert!(run(false).status.success());
+}
+
+#[test]
+fn baseline_distinguishes_custom_query_rows() {
+    let site = tempfile::tempdir().unwrap();
+    let index = site.path().join("index.html");
+    let config = site.path().join("config.yaml");
+    let baseline = site.path().join("baseline.json");
+    fs::write(&index, "<a href='/one/'>One</a>").unwrap();
+    fs::write(&config, "queries:\n  - name: missing\n    message: Missing\n    cypher: MATCH (p:Page) WHERE p.exists = false RETURN p.url AS url\n").unwrap();
+    let run = |update: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_crefy"));
+        cmd.arg(site.path())
+            .arg("--config")
+            .arg(&config)
+            .arg("--baseline")
+            .arg(&baseline);
+        if update {
+            cmd.arg("--update-baseline");
+        }
+        cmd.output().unwrap()
+    };
+    assert!(run(true).status.success());
+    fs::write(&index, "<a href='/two/'>Two</a>").unwrap();
+    let result = run(false);
+    assert_eq!(result.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let issues = report["issues"].as_array().unwrap();
+    assert!(issues
+        .iter()
+        .any(|i| i["code"] == "custom_query" && i["details"]["row"]["url"] == "/two/"));
+    assert!(issues
+        .iter()
+        .any(|i| i["code"] == "stale_baseline_entry"
+            && i["details"]["key"]["code"] == "custom_query"));
+}

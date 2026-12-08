@@ -60,3 +60,7 @@ Root `_redirects` rules are applied before checking page existence. `redirected_
 ## Duplicate routes
 
 Duplicate normalized routes emit a warning and use the lexicographically first URL-encoded file path. A CLI fixture checks the selected file is analyzed and other findings remain visible.
+
+## Baseline
+
+`--baseline` compares stable issue keys and fails on new errors or stale entries; accepted findings remain in the report. `--update-baseline` explicitly replaces the selected baseline with current keys. Custom-query keys include their name and entire row; flow cycle keys include the flow name and canonical cycle. CLI tests cover updates, stale and new issues, and distinct query rows.

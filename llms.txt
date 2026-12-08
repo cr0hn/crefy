@@ -25,7 +25,7 @@ crefy dist --config crefy.yaml --output report.json
 
 The positional argument is the local directory of generated HTML, such as Hugo's `public/` or Astro's `dist/`. Build the site first. Crefy does not crawl a live website or send network requests during analysis. `--config`/`-c` supplies optional YAML; `--output`/`-o` writes the report to a file; `--human` selects a readable report instead of JSON. `crefy --help` displays the complete interface.
 
-By default, the report is JSON on stdout with `schema_version`, `pages`, `links`, and `issues`. Each issue has `code`, `severity`, `message`, `pages`, and `details`. Exit code `0` means analysis found no errors (it may contain warnings), `1` means at least one error was found, and `2` means an input, configuration, CLI, or execution error. Errors go to stderr.
+By default, the report is JSON on stdout with `schema_version`, `pages`, `links`, and `issues`. Each issue has `code`, `severity`, `message`, `pages`, and `details`. Exit code `0` means analysis found no errors (it may contain warnings), `1` means at least one unaccepted error was found, and `2` means an input, configuration, CLI, or execution error. Errors go to stderr.
 
 ## Configuration
 
@@ -85,3 +85,7 @@ Kani is an additional bounded model checker; it does not replace ordinary tests.
 `ignore_links_in` is a list of CSS selectors. Links inside matching elements are excluded from cycle and flow analysis but remain subject to broken-link checks and remain in the Cypher graph. `flow_cycle` reports one elementary directed cycle per flow with sorted `details.sources`, and a witness path for the first source. Sources may reach multiple cycles; the number of cycles can grow exponentially in dense graphs.
 
 Duplicate HTML routes emit `duplicate_route` warnings; only the lexicographically first URL-encoded file path is analyzed, and the issue lists the candidates.
+
+## Baselines
+
+`--baseline FILE` reads versioned JSON issue keys and leaves accepted findings in the report without failing the run for them. Missing keys generate `stale_baseline_entry` errors. `--baseline FILE --update-baseline` replaces the file with current keys, explicitly accepting all current findings and removing stale keys. Flow keys include the flow name, flow-cycle keys use the canonical cycle, and custom-query keys include the query name and entire row.

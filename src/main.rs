@@ -35,6 +35,12 @@ struct Args {
     /// Write the report to this file instead of stdout
     #[arg(short, long)]
     output: Option<PathBuf>,
+    /// Accept previously recorded issue keys
+    #[arg(long)]
+    baseline: Option<PathBuf>,
+    /// Replace the baseline with the current issue keys
+    #[arg(long, requires = "baseline")]
+    update_baseline: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -101,6 +107,92 @@ struct Report {
     pages: usize,
     links: usize,
     issues: Vec<Issue>,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BaselineKey {
+    code: String,
+    urls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scope: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Baseline {
+    version: u32,
+    entries: BTreeSet<BaselineKey>,
+}
+
+fn baseline_key(issue: &Issue) -> BaselineKey {
+    let (urls, scope) = match issue.code.as_str() {
+        "custom_query" => (
+            vec![],
+            Some(
+                serde_json::json!({"query": issue.details["query"], "row": issue.details["row"]})
+                    .to_string(),
+            ),
+        ),
+        "flow_cycle" => (
+            issue.details["cycle"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect(),
+            issue.details["flow"].as_str().map(str::to_owned),
+        ),
+        "flow_dead_end" | "unreachable_sink" => (
+            issue.pages.iter().take(1).cloned().collect(),
+            issue.details["flow"].as_str().map(str::to_owned),
+        ),
+        _ => (issue.pages.clone(), None),
+    };
+    BaselineKey {
+        code: issue.code.clone(),
+        urls,
+        scope,
+    }
+}
+
+fn apply_baseline(args: &Args, report: &mut Report) -> Result<BTreeSet<BaselineKey>> {
+    let Some(path) = &args.baseline else {
+        return Ok(BTreeSet::new());
+    };
+    let current: BTreeSet<_> = report.issues.iter().map(baseline_key).collect();
+    if args.update_baseline {
+        fs::write(
+            path,
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&Baseline {
+                    version: 1,
+                    entries: current.clone()
+                })?
+            ),
+        )
+        .context("cannot write baseline")?;
+        return Ok(current);
+    }
+    let baseline: Baseline =
+        serde_json::from_str(&fs::read_to_string(path).context("cannot read baseline")?)
+            .context("invalid baseline")?;
+    if baseline.version != 1 {
+        bail!("unsupported baseline version {}", baseline.version);
+    }
+    for key in baseline.entries.difference(&current) {
+        report.issues.push(issue(
+            "stale_baseline_entry",
+            format!("Baseline entry no longer occurs: {}", key.code),
+            key.urls.clone(),
+            serde_json::json!({"key": key}),
+        ));
+    }
+    report
+        .issues
+        .sort_by(|a, b| (&a.code, &a.pages, &a.message).cmp(&(&b.code, &b.pages, &b.message)));
+    Ok(baseline.entries)
 }
 
 fn page_urls(root: &Path, path: &Path, base: &Url) -> Result<(String, String)> {
@@ -563,7 +655,8 @@ fn run(args: &Args) -> Result<Report> {
 }
 fn main() {
     let args = Args::parse();
-    match run(&args).and_then(|report| {
+    match run(&args).and_then(|mut report| {
+        let accepted = apply_baseline(&args, &mut report)?;
         let output = if args.human {
             let mut out = format!(
                 "{} pages, {} links, {} issues\n",
@@ -591,10 +684,11 @@ fn main() {
         } else {
             print!("{output}");
         }
-        Ok(report
-            .issues
-            .iter()
-            .any(|issue| issue.severity == CheckLevel::Error))
+        Ok(report.issues.iter().any(|issue| {
+            issue.severity == CheckLevel::Error
+                && (issue.code == "stale_baseline_entry"
+                    || !accepted.contains(&baseline_key(issue)))
+        }))
     }) {
         Ok(false) => {}
         Ok(true) => std::process::exit(1),

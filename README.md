@@ -207,6 +207,12 @@ Use `ignore_links_in: [header, footer, nav, "[data-crefy-ignore]"]` to exclude l
 
 Each `flow_cycle` describes one distinct elementary directed cycle and includes `details.sources`, the sorted source pages that can reach it before a sink. `details.path` is a witness for the first source; `details.cycle` is the cycle. A source may appear in several cycle issues. The number of elementary cycles can grow exponentially in dense graphs, so cycle analysis can be expensive; use selectors or disable `checks.flow_cycles` when appropriate.
 
+## Baseline
+
+Use `--baseline accepted.json` to accept recorded issue keys while keeping all findings in the report. Accepted errors do not cause exit 1; new errors do. A recorded key that no longer occurs produces an error `stale_baseline_entry`. Create or replace the file with `--baseline accepted.json --update-baseline`; this explicitly accepts the current findings and removes stale entries. Review baseline changes before committing them. Updating requires a successful analysis.
+
+The JSON baseline stores versioned, sorted keys. Keys use issue code and relevant URLs; flow keys also include the flow name, and flow cycles use their canonical cycle rather than the witness path or affected sources. Custom query keys include the query name and complete result row, so a changed row is a new issue and makes its old key stale. Identical keys are accepted together. Warnings can be recorded but do not cause exit 1 on their own.
+
 ## Duplicate routes
 
 When several HTML files normalize to the same route, Crefy emits one `duplicate_route` warning and analyzes the file whose URL-encoded file path sorts first lexicographically. The issue lists all candidate file paths and the selected one. Other candidates are not analyzed.
