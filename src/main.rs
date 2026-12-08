@@ -1,4 +1,5 @@
 mod reachability;
+mod redirects;
 
 use anyhow::{bail, Context, Result};
 use clap::Parser;
@@ -54,11 +55,21 @@ enum CheckLevel {
     Off,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Checks {
     navigation_cycles: CheckLevel,
     flow_cycles: CheckLevel,
+    redirected_links: CheckLevel,
+}
+impl Default for Checks {
+    fn default() -> Self {
+        Self {
+            navigation_cycles: CheckLevel::Error,
+            flow_cycles: CheckLevel::Error,
+            redirected_links: CheckLevel::Off,
+        }
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -292,6 +303,8 @@ fn run(args: &Args) -> Result<Report> {
         .collect();
     let selector = Selector::parse("a[href], area[href]")
         .map_err(|e| anyhow::anyhow!("invalid selector: {e}"))?;
+    let redirects = redirects::Redirects::read(&root)?;
+    let mut redirected = BTreeSet::new();
     let mut edges = BTreeSet::new();
     let mut missing = BTreeSet::new();
     for (source, (file, file_url)) in &files {
@@ -325,12 +338,23 @@ fn run(args: &Args) -> Result<Report> {
             {
                 continue;
             }
+            let original_path = normalize_path(target.path());
+            let (target, was_redirected) = redirects.resolve(&target)?;
+            if target.origin() != origin.origin() {
+                if was_redirected && !nodes.contains_key(&original_path) {
+                    redirected.insert((source.clone(), original_path, target.to_string()));
+                }
+                continue;
+            }
             let target_path = normalize_path(target.path());
             if target.fragment().is_some() && target_path == *source {
                 continue;
             }
             let target = target_path;
             if nodes.contains_key(&target) {
+                if was_redirected && !nodes.contains_key(&original_path) {
+                    redirected.insert((source.clone(), original_path, target.clone()));
+                }
                 edges.insert((source.clone(), target));
             } else {
                 missing.insert((source.clone(), target));
@@ -341,6 +365,18 @@ fn run(args: &Args) -> Result<Report> {
         graph.add_edge(nodes[source], nodes[target], ());
     }
     let mut issues = Vec::new();
+    for (source, original, target) in &redirected {
+        if config.checks.redirected_links != CheckLevel::Off {
+            let mut finding = issue(
+                "redirected_link",
+                format!("{source} links to {original}, redirected to {target}"),
+                vec![source.clone(), original.clone()],
+                serde_json::json!({"source": source, "target": original, "destination": target}),
+            );
+            finding.severity = config.checks.redirected_links;
+            issues.push(finding);
+        }
+    }
     for (source, target) in &missing {
         issues.push(issue(
             "broken_link",

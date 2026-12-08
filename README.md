@@ -201,6 +201,12 @@ Flow checks treat matching sinks as absorbing destinations: a path is considered
 - **Navigation cycles:** a group of mutually reachable pages, or a page linking to itself. An issue describes the group, not every possible cycle within it. A cycle can have exits and does not by itself mean that visitors are trapped.
 - **Flow problems:** a configured source cannot reach a sink (`unreachable_sink`), or it can follow an internal path to a non-sink dead end (`flow_dead_end`) or a cycle before reaching a sink (`flow_cycle`). Flow issues include the flow name and, for dead ends and cycles, a witness path.
 
+## Redirects
+
+Crefy reads the root `_redirects` file before checking internal page targets. Rules use `from to [status]`, with an optional single `*` captured as `:splat`; the first matching rule wins and redirect chains are followed. Omitted status and 3xx statuses are supported. Other statuses, including 200 rewrites, are rejected. Cyclic chains and chains longer than 100 steps are errors. Rules match URL paths exactly; host-specific rules, named placeholders, conditions and forced redirect syntax are not supported. External redirect destinations are not checked over the network.
+
+A missing original route that redirects to an existing page is not broken. Set `checks.redirected_links: warning` to report `redirected_link` issues; the default is `off`, and `error` is also available. A redirect to a missing internal page is a `broken_link` to the final target.
+
 ## Write your own checks
 
 Crefy uses Grafeo 0.6.3, an embedded in-memory graph database, to execute custom Cypher queries. Custom queries must be read-only; Crefy rejects statements Grafeo identifies as modifying the graph. Each returned row produces a `custom_query` issue containing the configured query name and message, together with the returned column values. A query returning no rows produces no issues. Write checks that return only the cases you want to flag.
@@ -230,7 +236,7 @@ This duplicates the built-in broken-link check and is intended as a minimal quer
 
 Crefy is a Rust CLI that builds an in-memory navigation graph from generated HTML. It runs locally without crawling or network requests during analysis, and it needs no database server.
 
-Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. It does not model server rewrites, redirects, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Same-page links with fragments are ignored; links with fragments to another page still connect to that page. Sites with custom URL mappings may need additional support.
+Crefy reads generated HTML, not generator templates or JavaScript execution. It follows `a` and `area` links, honors the first HTML `base` element, resolves relative URLs, and ignores external origins, fragments, and links to non-HTML assets. It assumes UTF-8 input and normalizes `index.html` and `.html` pages to trailing-slash routes. Except for supported `_redirects` rules, it does not model server rewrites, query-string-dependent content, HTTP status, JavaScript-generated links, or fragment targets. Same-page links with fragments are ignored; links with fragments to another page still connect to that page. Sites with custom URL mappings may need additional support.
 
 ## Development and contributions
 

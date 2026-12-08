@@ -50,3 +50,68 @@ fn clean_site_passes() {
         .unwrap();
     assert!(output.status.success());
 }
+
+#[test]
+fn redirects_resolve_before_reporting_missing_links() {
+    let site = tempfile::tempdir().unwrap();
+    fs::create_dir_all(site.path().join("new/item")).unwrap();
+    fs::write(site.path().join("new/item/index.html"), "<h1>Item</h1>").unwrap();
+    fs::write(
+        site.path().join("index.html"),
+        "<a href='/old/item'>Old</a><a href='/gone/'>Gone</a>",
+    )
+    .unwrap();
+    fs::write(
+        site.path().join("_redirects"),
+        "/old/* /new/:splat 301\n/old/* /missing/:splat 302\n/gone/ /absent/ 301\n",
+    )
+    .unwrap();
+    let config = site.path().join("config.yaml");
+    fs::write(&config, "checks:\n  redirected_links: warning\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let issues = report["issues"].as_array().unwrap();
+    assert!(issues.iter().any(|i| i["code"] == "redirected_link"
+        && i["severity"] == "warning"
+        && i["pages"] == serde_json::json!(["/", "/old/item/"])));
+    assert!(issues
+        .iter()
+        .any(|i| i["code"] == "broken_link" && i["pages"] == serde_json::json!(["/", "/absent/"])));
+    assert!(!issues
+        .iter()
+        .any(|i| i["code"] == "broken_link" && i["pages"][1] == "/old/item/"));
+}
+
+#[test]
+fn redirected_links_are_off_by_default_and_unsupported_status_is_rejected() {
+    let site = tempfile::tempdir().unwrap();
+    fs::create_dir(site.path().join("new")).unwrap();
+    fs::write(site.path().join("new/index.html"), "New").unwrap();
+    fs::write(site.path().join("index.html"), "<a href='/old/'>Old</a>").unwrap();
+    fs::write(site.path().join("_redirects"), "/old/ /new/ 301\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["issues"].as_array().unwrap().is_empty());
+    fs::write(site.path().join("_redirects"), "/old/ /new/ 200\n").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unsupported _redirects rule"));
+}

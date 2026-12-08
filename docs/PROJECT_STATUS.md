@@ -41,10 +41,14 @@ The source repository is public at <https://github.com/cr0hn/crefy>. Release `v0
 
 These are candidates for prioritization, not promises of planned releases:
 
-1. **Correctness against real builds:** continue broadening fixtures for redirects and rewrites, fragment targets, asset/page distinctions, generated links and edge cases. Redirects and server rewrites remain outside the current model.
+1. **Correctness against real builds:** continue broadening fixtures for redirects and rewrites, fragment targets, asset/page distinctions, generated links and edge cases. Root `_redirects` supports first-match 3xx redirects, one splat and chains up to 100 steps; other server rewrites remain outside the current model.
 2. **Flow behavior and diagnostics:** verify witness paths and cycles across larger and more varied graphs, including alternative routes, repeated links, and broken targets. Make reports actionable without treating every cycle as a trap.
 3. **Performance and portability:** broaden the recorded benchmarks to configured flows, cycles, broken links, Cypher and repeated/cold-cache runs; validate the Windows executable on a Windows host and assess additional architectures.
 4. **Query and configuration robustness:** test supported Cypher constructs and error reporting, determinism and JSON value representations; document the limits of Grafeo's Cypher implementation and read-only protections.
 5. **Formal verification:** extend Kani only where meaningful properties can be checked within practical bounds; document assumptions and any incomplete runs.
 6. **Release maintenance:** keep platform builds, Homebrew formula checksums, checksums and release notes in sync; repeat secret scans for future changes. CI configuration remains subject to the owner's explicit instruction.
 7. **Landing and social preview:** choose a hosting approach compatible with the no-workflows instruction, verify social metadata against its eventual public URL, and set the repository's social image through GitHub when account access is available.
+
+## Redirect support
+
+Root `_redirects` rules are applied before checking page existence. `redirected_link` is off by default and can be set to warning or error; redirect loops and unsupported statuses fail analysis. Tests cover a splat, rule ordering, a chain, a missing final target, the default level and unsupported status.
