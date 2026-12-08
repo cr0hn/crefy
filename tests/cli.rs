@@ -430,3 +430,34 @@ fn configuration_failures_write_reports_with_exit_two() {
         fs::remove_file(&report_path).unwrap();
     }
 }
+
+#[test]
+fn wildcard_prefix_excludes_the_directory_itself() {
+    let site = tempfile::tempdir().unwrap();
+    fs::create_dir_all(site.path().join("x/child")).unwrap();
+    fs::create_dir(site.path().join("sink")).unwrap();
+    fs::write(site.path().join("x/index.html"), "Index").unwrap();
+    fs::write(site.path().join("x/child/index.html"), "Child").unwrap();
+    fs::write(site.path().join("sink/index.html"), "Sink").unwrap();
+    let config = site.path().join("config.yaml");
+    fs::write(
+        &config,
+        "flows:\n  - name: test\n    sources: ['/x/*']\n    sinks: ['/sink/']\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_crefy"))
+        .arg(site.path())
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let sources: Vec<_> = report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["code"] == "unreachable_sink")
+        .map(|i| i["pages"][0].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, vec!["/x/child/"]);
+}

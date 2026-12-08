@@ -46,7 +46,7 @@ queries:
       RETURN p.url AS url
 ```
 
-`--base-url URL` overrides the YAML `base_url`. `base_url` is optional and identifies the site's origin for absolute same-origin URLs. A deployment prefix such as `https://example.com/docs/` is included in normalized page paths, flow patterns, and query results; same-origin links outside that prefix are excluded. Flow patterns match normalized paths exactly, or by prefix when ending in `*`; sources must match an existing page; sinks must match an existing page or include a valid external URL pattern. Sinks are absorbing: a path is considered complete when it first reaches a sink. A source may be a sink.
+`--base-url URL` overrides the YAML `base_url`. `base_url` is optional and identifies the site's origin for absolute same-origin URLs. A deployment prefix such as `https://example.com/docs/` is included in normalized page paths, flow patterns, and query results; same-origin links outside that prefix are excluded. Flow patterns match normalized paths exactly, or by prefix when ending in `*`; `/x/*` excludes `/x/` itself (a behavior change from 0.1.1); sources must match an existing page; sinks must match an existing page or include a valid external URL pattern. Sinks are absorbing: a path is considered complete when it first reaches a sink. A source may be a sink.
 
 Cycle checks support optional reporting levels:
 

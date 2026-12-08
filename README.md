@@ -179,7 +179,7 @@ queries:
 
 `base_url` must be an HTTP(S) URL. Use your site's public URL when its HTML contains absolute links to the same site. For a site deployed below a URL prefix, include that prefix, for example `https://example.com/docs/`: page URLs, source and sink patterns, and query results then include `/docs/`. Same-origin links outside that prefix are outside the analyzed site. The placeholder origin used when this option is omitted cannot identify absolute links to your site as internal.
 
-Flow patterns match normalized page paths exactly, or by prefix if they end in `*`. For example, `/courses/*` matches `/courses/rust/`, while `/purchase/` matches that path exactly. A flow needs at least one source pattern and one sink pattern, sources must match an existing page, and sinks must either match an existing page or include a valid external URL pattern; otherwise analysis fails with an error. A page may be both a source and a sink.
+Flow patterns match normalized page paths exactly, or by prefix if they end in `*`. For example, `/courses/*` matches `/courses/rust/` but not `/courses/`, while `/purchase/` matches that path exactly. This changes previous behavior, where `/courses/*` also matched `/courses/`. A flow needs at least one source pattern and one sink pattern, sources must match an existing page, and sinks must either match an existing page or include a valid external URL pattern; otherwise analysis fails with an error. A page may be both a source and a sink.
 
 ### Reduce cycle noise in CI
 

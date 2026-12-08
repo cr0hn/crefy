@@ -76,3 +76,7 @@ HTTP(S) URLs and prefixes can be terminal sinks. A configured external sink is v
 ## Configuration error reports
 
 Configuration errors produce a `config_error` issue at `--output` and exit 2, with zero counts indicating incomplete analysis. CLI tests cover missing source and sink matches and invalid patterns.
+
+## Pattern semantics
+
+`/x/*` matches descendants below `/x/`, not `/x/` itself. This changes the earlier prefix behavior. CLI and unit tests cover the distinction; the Kani harness expectation was updated but has not been rerun as part of this change.

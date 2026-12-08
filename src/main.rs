@@ -273,7 +273,7 @@ fn is_page_path(path: &str) -> bool {
 }
 fn matches_pattern(url: &str, pattern: &str) -> bool {
     match pattern.strip_suffix('*') {
-        Some(prefix) => url.starts_with(prefix),
+        Some(prefix) => url.starts_with(prefix) && (!prefix.ends_with('/') || url != prefix),
         None => url == pattern,
     }
 }
@@ -863,14 +863,21 @@ mod verification {
         };
         let expected = pattern_index == 3
             || (pattern_index == 0 && path_index == 0)
-            || (pattern_index == 1 && path_index != 0);
+            || (pattern_index == 1 && path_index == 2);
         assert_eq!(matches_pattern(path, pattern), expected);
     }
 }
 
 #[cfg(test)]
 mod pattern_tests {
-    use super::validate_pattern;
+    use super::{matches_pattern, validate_pattern};
+    #[test]
+    fn prefix_requires_a_descendant_for_slash_star() {
+        assert!(!matches_pattern("/x/", "/x/*"));
+        assert!(matches_pattern("/x/a/", "/x/*"));
+        assert!(matches_pattern("/", "*"));
+        assert!(matches_pattern("/x/", "/x*"));
+    }
     #[test]
     fn validates_flow_patterns() {
         for valid in ["*", "/", "/x/*", "https://example.com/buy/*"] {
